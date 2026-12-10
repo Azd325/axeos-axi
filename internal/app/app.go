@@ -34,7 +34,7 @@ const (
 	hostFlagHelp          = hostOrderHelp + "; one miner; HTTP unless a scheme is supplied"
 	writeHostsFlagHelp    = hostOrderHelp + "; HTTP unless a scheme is supplied; repeat --host to change several miners in one call (see several_miners); AXEOS_HOST and the saved host name one miner"
 	hostsFlagHelp         = hostOrderHelp + "; HTTP unless a scheme is supplied; repeat --host to read several miners in one call (see several_miners); AXEOS_HOST and the saved host name one miner"
-	severalHelp           = "with --host given more than once: prints count, failed and miners, a table with one row per miner in the order of the flags; the default columns are host, two key values and error; --fields replaces the data columns; a value the miner does not send is null; a miner that fails has its row with the error code (miner_read_failed, not_supported, invalid_statistics) in error and null in the value columns, and the other miners still print; exit code 1 when any miner failed, 2 for a usage error; the miners are read at the same time, each with the timeout below, and each gets the requests of a single-host call; the same host twice is a usage error and no request is sent; accepted by the home view, info, asic, stats without --samples and --columns, and firmware; scoreboard, wifi-scan, logs, watch and health take one miner; restart, tuning and pool accept several miners with the rules of a write (axeos-axi restart --help, axeos-axi tuning --help, axeos-axi pool --help)"
+	severalHelp           = "with --host given more than once: prints count, failed and miners, a table with one row per miner in the order of the flags; the default columns are host, two key values and error; --fields replaces the data columns; a value the miner does not send is null; a miner that fails has its row with the error code (miner_read_failed, not_supported, invalid_statistics) in error and null in the value columns, and the other miners still print; exit code 1 when any miner failed, 2 for a usage error; the miners are read at the same time, each with the timeout below, and each gets the requests of a single-host call; the same host twice is a usage error and no request is sent; accepted by the home view, info, asic without --chips, stats without --samples and --columns, and firmware; scoreboard, wifi-scan, logs, watch and health take one miner; restart, tuning and pool accept several miners with the rules of a write (axeos-axi restart --help, axeos-axi tuning --help, axeos-axi pool --help)"
 )
 
 var commandNames = []string{"info", "asic", "stats", "firmware", "scoreboard", "wifi-scan", "logs", "health", "discover", "watch", "restart", "tuning", "pool", "host", "skill", "setup", "session"}
@@ -67,6 +67,8 @@ func validFlags(command string) string {
 		return "--host, --confirm, " + universalFlags
 	case "firmware":
 		return "--host, --fields, --check-release, " + universalFlags
+	case "asic":
+		return "--host, --fields, --chips, " + universalFlags
 	case "tuning":
 		return "--host, --frequency, --core-voltage, --confirm, " + universalFlags
 	case "pool":
@@ -113,6 +115,7 @@ type options struct {
 	showUser, showPrivate  bool
 	checkRelease           bool
 	experimental           bool
+	chips                  bool
 	json                   bool
 }
 
@@ -284,7 +287,7 @@ func parse(args []string) (options, error) {
 					opts.fields[j] = field
 				}
 			}
-		case "--help", "-v", "-V", "--version", "--json", "--confirm", "--show-user", "--show-private", "--check-release", "--experimental":
+		case "--help", "-v", "-V", "--version", "--json", "--confirm", "--show-user", "--show-private", "--check-release", "--experimental", "--chips":
 			if assigned {
 				opts.json = opts.json || flag == "--json"
 				fail("%s does not accept a value", flag)
@@ -308,6 +311,8 @@ func parse(args []string) (options, error) {
 				opts.checkRelease = true
 			case "--experimental":
 				opts.experimental = true
+			case "--chips":
+				opts.chips = true
 			default:
 				opts.version = true
 			}
@@ -365,12 +370,18 @@ func parse(args []string) (options, error) {
 	if opts.checkRelease && opts.command != "firmware" && first == nil {
 		return opts, errors.New("unknown flag --check-release; it is a flag of `firmware` only")
 	}
+	if opts.chips && opts.command != "asic" && first == nil {
+		return opts, errors.New("unknown flag --chips; it is a flag of `asic` only")
+	}
 	if len(opts.hosts) > 1 {
 		if first != nil {
 			return opts, first
 		}
 		if opts.checkRelease {
 			return opts, errors.New("--check-release takes one miner; --host was given more than once, and the comparison for several miners is not available")
+		}
+		if opts.chips {
+			return opts, errors.New("--host was given more than once; `asic --chips` takes one miner")
 		}
 		if err := severalHostsError(opts, samplesSet || columnsSet); err != nil {
 			return opts, err
@@ -574,7 +585,7 @@ func invalidHostHelp(opts options, refused int) string {
 	for _, flag := range []struct {
 		set  bool
 		name string
-	}{{opts.experimental, "--experimental"}, {opts.checkRelease, "--check-release"}, {opts.showPrivate, "--show-private"}, {opts.showUser, "--show-user"}, {opts.confirm, "--confirm"}} {
+	}{{opts.chips, "--chips"}, {opts.experimental, "--experimental"}, {opts.checkRelease, "--check-release"}, {opts.showPrivate, "--show-private"}, {opts.showUser, "--show-user"}, {opts.confirm, "--confirm"}} {
 		if flag.set {
 			call += " " + flag.name
 		}
@@ -679,6 +690,9 @@ func (a *App) Run(ctx context.Context, args []string, stdout io.Writer) int {
 	}
 	opts.host = opts.hosts[0]
 	client := clients[0]
+	if opts.chips {
+		return asicChips(ctx, client, opts, stdout)
+	}
 	if opts.command == "scoreboard" {
 		return scoreboard(ctx, client, opts, stdout)
 	}
@@ -831,6 +845,10 @@ func help(command string) output.Object {
 		}, flagList[2:]...)...)
 		flags[0].Value = flagList
 	}
+	if command == "asic" {
+		flagList := flags[0].Value.(output.Object)
+		flags[0].Value = append(flagList[:2:2], append(output.Object{{Name: "chips", Value: chipsHelp}}, flagList[2:]...)...)
+	}
 	if command == "firmware" {
 		flagList := flags[0].Value.(output.Object)
 		flagList = append(flagList[:2:2], append(output.Object{{Name: "check_release", Value: checkReleaseHelp}}, flagList[2:]...)...)
@@ -846,6 +864,9 @@ func help(command string) output.Object {
 	}
 	if several {
 		examples = append(examples, prefix+" --host 192.0.2.10 --host 192.0.2.11")
+	}
+	if command == "asic" {
+		examples = append(examples, prefix+" --host 192.0.2.10 --chips")
 	}
 	if command == "firmware" {
 		examples = append(examples, prefix+" --host 192.0.2.10 --check-release")

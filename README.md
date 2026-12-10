@@ -40,6 +40,7 @@ export AXEOS_HOST=192.0.2.10
 bin/axeos-axi
 bin/axeos-axi info
 bin/axeos-axi asic
+bin/axeos-axi asic --chips
 bin/axeos-axi stats
 bin/axeos-axi firmware
 bin/axeos-axi firmware --check-release
@@ -57,7 +58,7 @@ bin/axeos-axi host save 192.0.2.10
 
 A command takes its miner from `--host <address>`, then from `AXEOS_HOST`, then from the saved host (see [Saved host](#saved-host)).
 The saved host is the only file the tool keeps, and only `host save` writes it.
-A command takes one miner, except the home view, `info`, `asic`, `stats` (without `--samples` and `--columns`) and `firmware`, which accept `--host` more than once to read several miners in one call (see [Several miners](#several-miners)), and `restart`, `tuning` and `pool`, which accept it to change several miners in one call (see [Writes to several miners](#writes-to-several-miners)).
+A command takes one miner, except the home view, `info`, `asic` (without `--chips`), `stats` (without `--samples` and `--columns`) and `firmware`, which accept `--host` more than once to read several miners in one call (see [Several miners](#several-miners)), and `restart`, `tuning` and `pool`, which accept it to change several miners in one call (see [Writes to several miners](#writes-to-several-miners)).
 `--host` given more than once on another command, or the same host twice, is a usage error with exit code 2, and no request is sent. `AXEOS_HOST` and the saved host each name one miner.
 Every other flag that takes a value, such as `--fields`, `--lines` and `--timeout`, given more than once is a usage error with exit code 2.
 Bare addresses use HTTP; explicit HTTP/HTTPS URLs with optional ports are accepted.
@@ -79,6 +80,7 @@ sends that request one time for each miner.
 | no arguments | ASIC model, firmware, current/1h/expected hashrate, temperatures, power, efficiency, fan, active pool URL, pool connection/fallback, shares, best difficulty, uptime, overheat and paused flags; the hostname only with `--fields hostname` |
 | `info` | System versions (the hostname only with `--fields hostname`), board, heap, Wi-Fi state/signal, uptime, reset reason and active partition |
 | `asic` | ASIC model/count/domains and frequency, core voltage, fan mode and temperature target |
+| `asic --chips` | One row per ASIC chip: `chip` (index from 0), `hashrate`, `error_count` and `domains` (hashrate of each hash domain); no verdict |
 | `stats` | Recorded sample count, logging interval and latest sample's hashrate, temperatures and power; with `--samples` or `--columns`, the newest samples as a table of named columns |
 | `firmware` | Running partition, firmware version, image size and SHA-256 of the running image; no AxeOS release up to v2.15.4 has the checksum path, and those releases answer `not_supported` |
 | `scoreboard` | One row per best-difficulty share, highest first: rank, difficulty and block-header time |
@@ -417,7 +419,7 @@ change back. The restore command that the first call printed is the correct one.
 
 ## Several miners
 
-The home view, `info`, `asic`, `stats` (without `--samples` and `--columns`) and `firmware` read several miners in one call when `--host` is repeated:
+The home view, `info`, `asic` (without `--chips`), `stats` (without `--samples` and `--columns`) and `firmware` read several miners in one call when `--host` is repeated:
 
 ```sh
 bin/axeos-axi info --host 192.0.2.10 --host 192.0.2.11
@@ -501,7 +503,7 @@ Default views are deliberately small. `--fields` replaces the data fields with a
 comma-separated selection, preserving the requested order. Select the view names
 listed in command help or exact top-level JSON field names from the
 [AxeOS API](https://github.com/bitaxeorg/ESP-Miner/blob/master/main/http_server/openapi.yaml).
-`asic` also accepts fields from `info`; `stats` accepts its statistics-response fields;
+`asic` also accepts fields from `info`; `asic --chips` accepts only its column names, as row columns; `stats` accepts its statistics-response fields;
 `firmware` accepts its checksum-response fields;
 `scoreboard` and `wifi-scan` accept only the view names in their help, as row columns;
 `discover` accepts only the view names in its help;
@@ -570,6 +572,14 @@ bin/axeos-axi stats --columns fanRpm,wifiRssi --samples all
 matches `sha256sum` of the flashed `esp-miner.bin`. Firmware without that path answers
 HTTP 404 (v2.9.0 and newer) or HTTP 302 to `/` (v2.8.0 and older); the command then
 reports `not_supported` with exit code 1 and does not follow the redirect.
+
+`asic --chips` sends one request, to `/api/system/info` only, and does not read `/api/system/asic`.
+It prints one row for each entry of `hashrateMonitor.asics`: `chip` is the index from 0, `hashrate` is
+the total of the chip in GH/s, `error_count` is the raw error register count of the chip and `domains`
+lists the GH/s of each hash domain. A value the miner does not send is `null`. AxeOS sends
+`hashrateMonitor` only while its hashrate monitor runs; without it, and for an empty list, the command
+prints `count: 0` and a `state` that names the reason, with exit code 0. It takes one miner, and
+`--fields` selects the row columns.
 
 `scoreboard` sends one request, to the scoreboard path only. The miner keeps at most 20 shares,
 sorted by difficulty, and keeps them across restarts. `rank` is the position in that list;

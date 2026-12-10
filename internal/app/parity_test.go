@@ -111,6 +111,7 @@ var parityCases = []parityCase{
 	{name: "info_fields", args: []string{"info", "--fields", "version,uptimeSeconds"}, host: true},
 	{name: "info_private_fields", args: []string{"info", "--fields", "hostname,macAddr"}, host: true},
 	{name: "asic", args: []string{"asic"}, host: true},
+	{name: "asic_chips", args: []string{"asic", "--chips"}, host: true},
 	{name: "stats", args: []string{"stats"}, host: true},
 	{name: "stats_fields", args: []string{"stats", "--fields", "sample_count,power_w"}, host: true},
 	{name: "stats_samples", args: []string{"stats", "--samples", "3"}, host: true},
