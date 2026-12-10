@@ -46,7 +46,7 @@ It owns exactly one thing: a small, truthful command-line interface to the miner
 - Commands are non-interactive and require no prompts.
 - Stdout carries compact TOON results, structured errors and actionable help; stderr is reserved for diagnostics; JSON is available on an explicit flag.
 - Exit codes are 0 for success, 1 for errors and 2 for usage errors.
-- The health verdict alone uses exit code 3 for an unhealthy miner, so a failed read and an unhealthy miner stay distinct.
+- The health verdict alone uses exit code 3 for an unhealthy miner, so a failed read and an unhealthy miner stay distinct. It uses exit code 4 for a degraded miner, so a warning stays distinct from an unhealthy miner and from a failed read.
 - Unknown flags and commands are rejected with valid flags listed.
 - The home view starts with `bin:` and `description:` before live state and contextual help, which `--fields` omits; with no host it prints them before the `host_required` error, and the exit code stays 2.
 - Every command provides concise `--help`; `-v`, `-V` and `--version` return the version.

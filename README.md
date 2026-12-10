@@ -85,7 +85,7 @@ sends that request one time for each miner.
 | `wifi-scan` | Experimental; runs only with `--experimental`. The number of networks the miner sees and, for each, signal strength (`rssi`) and `authmode`; network names only with `--fields ssid`. The scan can restart the miner on firmware without the upstream fix |
 | `logs` | Line count and size in bytes of the miner log buffer; log lines only with `--lines`; with `--follow <seconds>`, each new line while it runs; private values replaced unless `--show-private` |
 | `watch` | A live view of one miner for `--for <seconds>`: one row every `--interval` seconds (default 5) with hashrate, temperatures, power, fan, shares, overheat and paused flags |
-| `health` | The verdict (`healthy`, `unhealthy` or `unknown`) and one row for each of eight rules: result, value read, limit and reason. Exit code 3 for an unhealthy miner |
+| `health` | The verdict (`healthy`, `degraded`, `unhealthy` or `unknown`) and one row for each rule: result, value read, limit and reason. Exit code 4 for a degraded miner and 3 for an unhealthy miner |
 | `discover` | One row per miner found on the local network: address for `--host`, mDNS hostname, family and firmware |
 | `restart` | Without `--confirm`: the host, the request, the effect and the command that performs the restart; no request is sent. With `--confirm`: the result of the one restart request. With `--host` more than once: one row per miner |
 | `tuning` | Without `--confirm`: the host, the request and its body, the present and the new value of each named setting, the effect and the command that performs the change; no write request is sent. With `--confirm`: the result of the one write request. With `--host` more than once: one row per miner |
@@ -96,7 +96,7 @@ sends that request one time for each miner.
 | `session` | `session dashboard` only: hashrate, temperature, power and firmware version of the miner, then command hints; `miner: not reachable` and the hints when the miner does not answer; the hints only without a host. Always exit code 0 |
 
 By default, results, errors and help use [TOON](https://toonformat.dev/reference/spec.html)
-on stdout. Exit codes: **0** success, **1** request/protocol/output error, **2** usage error, **3** an unhealthy miner (`health` only).
+on stdout. Exit codes: **0** success, **1** request/protocol/output error, **2** usage error, **3** an unhealthy miner (`health` only), **4** a degraded miner (`health` only).
 `--json` on any command prints the same result as one JSON document: the same field names, values,
 counts, empty states and help lines, in the same order. A TOON table becomes an array of objects, a
 TOON list becomes an array. An error is one object with `error` (`code` and `message`) and `help`, with
@@ -210,37 +210,51 @@ that does not register the `_axeos` subtype is not found.
 
 `health` judges one miner. It sends exactly one request, `GET /api/system/info`, and prints the
 verdict and one row for each rule: `rule`, `result`, `value` (what it read), `limit` (what it
-used) and `reason`. The result of a rule is `ok`, `failed`, `too_early` or `unknown`. `failed`,
-`unknown` and `too_early` also list the rule names. No other command prints a verdict. The limits
+used) and `reason`. The result of a rule is `ok`, `degraded`, `failed`, `too_early` or `unknown`. `degraded`,
+`failed`, `unknown` and `too_early` also list the rule names. No other command prints a verdict. The limits
 are fixed; no flag changes them, and `--fields` is refused.
 
 ```sh
 bin/axeos-axi health --host 192.0.2.10
 ```
 
-| Rule | Fails when |
-| --- | --- |
-| `power_fault` | the miner reports a power fault |
-| `hardware_fault` | the miner reports a hardware fault |
-| `overheat_mode` | overheat mode is active |
-| `mining_paused` | mining is paused |
-| `fallback_pool` | the miner runs on the fallback pool |
-| `hashrate` | `hashRate_1h` is below 80 % of `expectedHashrate` |
-| `rejected_shares` | more than 5 % of all shares are rejected |
-| `fan` | `fanrpm` is 0 while `hashRate` is above 0 |
+| Rule | Failed | Degraded |
+| --- | --- | --- |
+| `power_fault` | the miner reports a power fault | |
+| `hardware_fault` | the miner reports a hardware fault | |
+| `overheat_mode` | overheat mode is active | |
+| `mining_paused` | mining is paused | |
+| `fallback_pool` | the miner runs on the fallback pool | |
+| `hashrate` | `hashRate_1h` is below 80 % of `expectedHashrate` | below 90 % of `expectedHashrate` |
+| `chip_temperature` | | `temp` is at least 70 C; ok again below 67 C |
+| `regulator_temperature` | | `vrTemp` is at least 90 C; ok again below 87 C |
+| `rejected_shares` | more than 5 % of all shares are rejected | more than 2 % of all shares are rejected |
+| `fan` | `fanrpm` is 0 while `hashRate` is above 0 | |
+| `reduced_after_overheat` | | the fan is manual at 100 % |
 
-`hashrate` and `rejected_shares` give `too_early` in the first 10 minutes of uptime; the reason
-says "too early to judge". `rejected_shares` is also `too_early` with 0 shares. A second fan is not
-judged. The firmware resets the share counters when it switches to the fallback pool.
+A failed rule is unchanged: it still fails, and it still wins over a degraded rule. `hashrate` and
+`rejected_shares` give `too_early` in the first 10 minutes of uptime; the reason says "too early to
+judge". `rejected_shares` is also `too_early` with 0 shares. A second fan is not judged. The firmware
+resets the share counters when it switches to the fallback pool.
+
+`chip_temperature` and `regulator_temperature` print both limits. On one read the command applies the
+enter limit (70 C and 90 C). A caller that remembers the previous result uses the clear limit (67 C
+and 87 C). Overheat mode stays the critical temperature check.
+
+`reduced_after_overheat` is degraded when the fan is manual at 100 %. It is ok when the fan is
+automatic, including at 100 %, and when a manual fan is below 100 %. Frequency back at a remembered
+value also clears it. This command stores no frequency, so it does not judge that case. The limit
+text states it for a caller that remembers the frequency.
 
 The firmware sends `power_fault` and `hardware_fault` only while a fault exists. A missing fault
 field is `ok` when the miner sends `uptimeSeconds`, which shows that the miner reports faults.
 For every other rule a missing field makes the rule `unknown`, never `ok`.
 
-Exit codes: **0** `healthy`, **3** `unhealthy` (at least one rule failed), **1** `unknown` or a
-failed read (`miner_read_failed`), **2** usage error. A miner with an `unknown` rule and no failed
-rule gets the verdict `unknown` and exit code 1, because a missing value is never an inferred healthy
-state. A `too_early` rule does not change the verdict. A failed read prints no verdict.
+Exit codes: **0** `healthy`, **4** `degraded` (no failed rule, at least one degraded rule), **3**
+`unhealthy` (at least one rule failed), **1** `unknown` or a failed read (`miner_read_failed`), **2**
+usage error. A degraded rule wins over an unknown rule. A miner with an `unknown` rule and no failed
+or degraded rule gets the verdict `unknown` and exit code 1, because a missing value is never an
+inferred healthy state. A `too_early` rule does not change the verdict. A failed read prints no verdict.
 
 ## Restart
 
