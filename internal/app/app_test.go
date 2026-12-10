@@ -489,10 +489,10 @@ func TestEfficiencyAndUnknowns(t *testing.T) {
 	}
 }
 
-func TestFirmwareHelpStatesMinimumFirmware(t *testing.T) {
+func TestFirmwareHelpStatesReleasesWithoutChecksumPath(t *testing.T) {
 	a := New(func(string) string { t.Fatal("offline command read environment"); return "" })
 	code, out := execute(t, a, "firmware", "--help")
-	if want := "needs firmware newer than v2.15.3, and v2.15.3 and older answer not_supported"; code != 0 || !strings.Contains(out, want) {
+	if want := "no AxeOS release up to v2.15.4 has the checksum path, and those releases answer not_supported"; code != 0 || !strings.Contains(out, want) {
 		t.Errorf("missing %q in %d %s", want, code, out)
 	}
 }
