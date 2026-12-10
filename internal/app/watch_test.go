@@ -234,6 +234,10 @@ func TestWatchBrokenStream(t *testing.T) {
 		{"no close frame", "connection_lost", func(*wstest.Session) {}},
 		{"not JSON", "protocol_error", func(s *wstest.Session) { s.Text("I (1) a log line\n"); holdOpen(s) }},
 		{"binary frame", "protocol_error", func(s *wstest.Session) { s.Send(2, true, []byte("a")); holdOpen(s) }},
+		{"null", "protocol_error", func(s *wstest.Session) { s.Text(`null`); holdOpen(s) }},
+		{"empty object", "protocol_error", func(s *wstest.Session) { s.Text(`{}`); holdOpen(s) }},
+		{"update without data", "protocol_error", func(s *wstest.Session) { s.Text(`{"event":"update"}`); holdOpen(s) }},
+		{"data without event", "protocol_error", func(s *wstest.Session) { s.Text(`{"data":{}}`); holdOpen(s) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			host, _ := newLiveMiner(t, func(w http.ResponseWriter, r *http.Request) {

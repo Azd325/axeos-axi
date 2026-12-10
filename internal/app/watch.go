@@ -50,12 +50,11 @@ func (s liveState) apply(text string) error {
 		Event string         `json:"event"`
 		Data  map[string]any `json:"data"`
 	}
-	if err := json.Unmarshal([]byte(text), &message); err != nil {
+	// A message of any other shape must not count as heard: old values would then keep printing as current ones.
+	if err := json.Unmarshal([]byte(text), &message); err != nil || message.Event != "update" || message.Data == nil {
 		return errNotAnUpdate
 	}
-	if message.Event == "update" {
-		maps.Copy(s, message.Data)
-	}
+	maps.Copy(s, message.Data)
 	return nil
 }
 
