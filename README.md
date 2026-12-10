@@ -79,7 +79,7 @@ sends that request one time for each miner.
 | `info` | System versions (the hostname only with `--fields hostname`), board, heap, Wi-Fi state/signal, uptime, reset reason and active partition |
 | `asic` | ASIC model/count/domains and frequency, core voltage, fan mode and temperature target |
 | `stats` | Recorded sample count, logging interval and latest sample's hashrate, temperatures and power; with `--samples` or `--columns`, the newest samples as a table of named columns |
-| `firmware` | Running partition, firmware version, image size and SHA-256 of the running image; needs firmware newer than v2.15.3, and v2.15.3 and older answer `not_supported` |
+| `firmware` | Running partition, firmware version, image size and SHA-256 of the running image; no AxeOS release up to v2.15.4 has the checksum path, and those releases answer `not_supported` |
 | `scoreboard` | One row per best-difficulty share, highest first: rank, difficulty and block-header time |
 | `wifi-scan` | Experimental; runs only with `--experimental`. The number of networks the miner sees and, for each, signal strength (`rssi`) and `authmode`; network names only with `--fields ssid`. The scan can restart the miner on firmware without the upstream fix |
 | `logs` | Line count and size in bytes of the miner log buffer; log lines only with `--lines`; with `--follow <seconds>`, each new line while it runs; private values replaced unless `--show-private` |
@@ -644,7 +644,7 @@ comparison: up_to_date
 help: "Run `axeos-axi firmware --host '<host>'` for the running firmware checksum"
 ```
 
-The command does not read the checksum path, so it works also on firmware v2.15.3 and older. The `help`
+The command does not read the checksum path, so it works also on every AxeOS release up to v2.15.4, which lacks that path. The `help`
 line names the plain `firmware` command, which prints the checksum. If the release read fails (no network,
 timeout, a rate limit, HTTP 403 without a rate limit, HTTP 5xx, an answer without a tag), the command prints `miner_version` and a `release_read_failed` error
 with exit code 1. A failed miner read is `miner_read_failed`. The flag is a flag of `firmware` only, takes one
