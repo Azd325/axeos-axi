@@ -1,0 +1,15 @@
+exit: 0
+command: watch
+description: "Bounded live view of one miner over /api/ws/live; opens one WebSocket and sends no other request; the first output line is watch_limit_s, then interval_s; row_1 prints when the miner has sent its full state, then one row for each --interval with the latest values, and at the time limit when it falls on the interval, as row_1, row_2 and so on, so the output is valid line by line and as a whole; default columns elapsed_s,hashrate,temperature,power_w,fan,shares,overheat,paused, with the values of the home view; --fields replaces the columns after elapsed_s; the last lines are rows, seconds_watched and ended (time_limit, closed_by_miner or interrupted); 0 rows is a definitive result with a state line; Ctrl-C ends with exit code 0; a connection that breaks, or a miner that sends no update for 10 seconds, prints a connection_lost error with exit code 1; data that is not a valid live stream prints a protocol_error with exit code 1; a watch holds 1 of the 10 WebSocket places of the miner, which the web interface and logs --follow share, and the miner answers connections_full when all are taken; firmware without the path answers not_supported"
+flags:
+  host: "--host <address>; without it AXEOS_HOST, then the saved host (axeos-axi host --help), and the result then prints saved_host; one of the three is required; one miner; HTTP unless a scheme is supplied"
+  for: "--for <seconds>; required; whole seconds from 1 to 300; the command ends by itself after this time"
+  interval: "--interval <seconds>; whole seconds from 1 to 300; default 5; how often one row prints"
+  fields: "--fields <name,...>; default hashrate,temperature,power_w,fan,shares,overheat,paused; replaces the columns after elapsed_s; accepts view fields and exact API field names; fields the firmware sends only on a condition print null when absent"
+  json: "--json; prints the result as one JSON document with the same fields, values and help lines; errors as one JSON object with code, message and help; the exit code is unchanged; one JSON object per line: one for the limit and interval, one for each row, and one closing object"
+  help: "--help; no network request"
+  version: "-v, -V, --version; bare version, or with --json one object {\"version\":\"...\"}; no network request"
+view_fields: "hostname,model,firmware,hashrate,temperature,power_w,efficiency,fan,pool,pool_connection,pool_fallback,shares,best_difficulty,uptime_s,overheat,paused"
+conditional_fields: "power_fault,hardware_fault,blockHeight,scriptsig,networkDifficulty,coinbaseValueTotalSatoshis,coinbaseValueUserSatoshis,blockSignals,coinbaseOutputs,hashrateMonitor,mdnsHostname"
+private_fields: "hostname,stratumUser,fallbackStratumUser,pools,ssid,macAddr print only through --fields"
+examples[2]: axeos-axi watch --host 192.0.2.10 --for 30,"axeos-axi watch --host 192.0.2.10 --for 60 --interval 2 --fields hashrate,power_w"

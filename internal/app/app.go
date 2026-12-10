@@ -34,10 +34,10 @@ const (
 	hostFlagHelp          = hostOrderHelp + "; one miner; HTTP unless a scheme is supplied"
 	writeHostsFlagHelp    = hostOrderHelp + "; HTTP unless a scheme is supplied; repeat --host to change several miners in one call (see several_miners); AXEOS_HOST and the saved host name one miner"
 	hostsFlagHelp         = hostOrderHelp + "; HTTP unless a scheme is supplied; repeat --host to read several miners in one call (see several_miners); AXEOS_HOST and the saved host name one miner"
-	severalHelp           = "with --host given more than once: prints count, failed and miners, a table with one row per miner in the order of the flags; the default columns are host, two key values and error; --fields replaces the data columns; a value the miner does not send is null; a miner that fails has its row with the error code (miner_read_failed, not_supported, invalid_statistics) in error and null in the value columns, and the other miners still print; exit code 1 when any miner failed, 2 for a usage error; the miners are read at the same time, each with the timeout below, and each gets the requests of a single-host call; the same host twice is a usage error and no request is sent; accepted by the home view, info, asic, stats without --samples and --columns, and firmware; scoreboard, wifi-scan, logs and health take one miner; restart, tuning and pool accept several miners with the rules of a write (axeos-axi restart --help, axeos-axi tuning --help, axeos-axi pool --help)"
+	severalHelp           = "with --host given more than once: prints count, failed and miners, a table with one row per miner in the order of the flags; the default columns are host, two key values and error; --fields replaces the data columns; a value the miner does not send is null; a miner that fails has its row with the error code (miner_read_failed, not_supported, invalid_statistics) in error and null in the value columns, and the other miners still print; exit code 1 when any miner failed, 2 for a usage error; the miners are read at the same time, each with the timeout below, and each gets the requests of a single-host call; the same host twice is a usage error and no request is sent; accepted by the home view, info, asic, stats without --samples and --columns, and firmware; scoreboard, wifi-scan, logs, watch and health take one miner; restart, tuning and pool accept several miners with the rules of a write (axeos-axi restart --help, axeos-axi tuning --help, axeos-axi pool --help)"
 )
 
-var commandNames = []string{"info", "asic", "stats", "firmware", "scoreboard", "wifi-scan", "logs", "health", "discover", "restart", "tuning", "pool", "host", "skill", "setup", "session"}
+var commandNames = []string{"info", "asic", "stats", "firmware", "scoreboard", "wifi-scan", "logs", "health", "discover", "watch", "restart", "tuning", "pool", "host", "skill", "setup", "session"}
 
 func commands() string { return strings.Join(commandNames, ", ") }
 
@@ -57,6 +57,8 @@ func validFlags(command string) string {
 		return "--host, --fields, --samples, --columns, " + universalFlags
 	case "logs":
 		return "--host, --lines, --follow, --show-private, " + universalFlags
+	case "watch":
+		return "--host, --for, --interval, --fields, " + universalFlags
 	case "health":
 		return "--host, " + universalFlags
 	case "wifi-scan":
@@ -101,6 +103,7 @@ type options struct {
 	hosts                  []string
 	path                   string
 	timeout, lines, follow int
+	watchFor, interval     int
 	samples                int
 	columns                []string
 	fields                 []string
@@ -123,14 +126,14 @@ func parse(args []string) (options, error) {
 			first = fmt.Errorf(format, a...)
 		}
 	}
-	hostSet, timeoutSet, fieldsSet, linesSet, followSet, pathSet, samplesSet, columnsSet, agentSet := false, false, false, false, false, false, false, false, false
+	hostSet, timeoutSet, fieldsSet, linesSet, followSet, pathSet, samplesSet, columnsSet, agentSet, forSet, intervalSet := false, false, false, false, false, false, false, false, false, false, false
 	var seen []string
 	var tuningFlags, poolFlags []string
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		flag, value, assigned := strings.Cut(arg, "=")
 		switch flag {
-		case "--host", "--fields", "--timeout", "--lines", "--follow", "--samples", "--columns", "--frequency", "--core-voltage", "--url", "--port", "--user", "--fallback-url", "--fallback-port", "--fallback-user", "--path", "--agent":
+		case "--host", "--fields", "--timeout", "--lines", "--follow", "--for", "--interval", "--samples", "--columns", "--frequency", "--core-voltage", "--url", "--port", "--user", "--fallback-url", "--fallback-port", "--fallback-user", "--path", "--agent":
 			if slices.Contains(tuningFlags, flag) || slices.Contains(poolFlags, flag) {
 				fail("%s was given more than once", flag)
 			}
@@ -161,6 +164,11 @@ func parse(args []string) (options, error) {
 				fail("%s was given more than once", flag)
 			}
 			samplesSet = samplesSet || flag == "--samples"
+			if (flag == "--for" && forSet) || (flag == "--interval" && intervalSet) {
+				fail("%s was given more than once", flag)
+			}
+			forSet = forSet || flag == "--for"
+			intervalSet = intervalSet || flag == "--interval"
 			followSet = followSet || flag == "--follow"
 			columnsSet = columnsSet || flag == "--columns"
 			if !assigned {
@@ -230,6 +238,17 @@ func parse(args []string) (options, error) {
 					continue
 				}
 				opts.follow = seconds
+			case "--for", "--interval":
+				seconds, err := strconv.Atoi(value)
+				if err != nil || seconds < 1 || seconds > maxWatchSeconds {
+					fail("%s requires whole seconds from 1 to %d", flag, maxWatchSeconds)
+					continue
+				}
+				if flag == "--for" {
+					opts.watchFor = seconds
+				} else {
+					opts.interval = seconds
+				}
 			case "--samples":
 				opts.samples = allSamples
 				if value != "all" {
@@ -408,6 +427,16 @@ func parse(args []string) (options, error) {
 	if opts.command == "logs" && followSet && linesSet {
 		return opts, errors.New("--follow cannot be combined with --lines; --follow prints only the lines that arrive while it runs, --lines prints the lines in the log buffer")
 	}
+	if opts.command != "watch" && (forSet || intervalSet) {
+		flag := "--for"
+		if !forSet {
+			flag = "--interval"
+		}
+		return opts, errors.New("unknown flag " + flag + "; it is a flag of `watch` only")
+	}
+	if first == nil && opts.command == "watch" && !forSet && !opts.help && !opts.version {
+		return opts, errors.New(watchUsage)
+	}
 	if opts.command != "stats" && (samplesSet || columnsSet) {
 		flag := "--samples"
 		if !samplesSet {
@@ -523,6 +552,12 @@ func invalidHostHelp(opts options, refused int) string {
 	}
 	if opts.follow != 0 {
 		call += " --follow " + strconv.Itoa(opts.follow)
+	}
+	if opts.watchFor != 0 {
+		call += " --for " + strconv.Itoa(opts.watchFor)
+	}
+	if opts.interval != 0 {
+		call += " --interval " + strconv.Itoa(opts.interval)
 	}
 	switch {
 	case opts.samples == allSamples:
@@ -656,6 +691,9 @@ func (a *App) Run(ctx context.Context, args []string, stdout io.Writer) int {
 	if opts.command == "logs" {
 		return logs(ctx, client, opts, stdout)
 	}
+	if opts.command == "watch" {
+		return watch(ctx, client, opts, stdout)
+	}
 	if opts.command == "health" {
 		return health(ctx, client, opts, stdout)
 	}
@@ -733,6 +771,9 @@ func help(command string) output.Object {
 	}
 	if command == "logs" {
 		return logsHelp()
+	}
+	if command == "watch" {
+		return watchHelp()
 	}
 	if command == "health" {
 		return healthHelp()
