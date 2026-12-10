@@ -6,8 +6,6 @@ import (
 	"testing"
 )
 
-// Intent: ROA-4 part asic-chips, one row per chip of hashrateMonitor.asics with
-// its total, errorCount and domains.
 func TestAsicChips(t *testing.T) {
 	// The first chip is the recorded v2.15.3 reading of testdata/info.json.
 	const body = `{"hashrateMonitor":{"asics":[{"total":1039.515625,"errorCount":835530,"domains":[253.403076171875,281.32220458984375,216.904296875,285.6220397949219]},{"total":0,"errorCount":0,"domains":[0,0,0,0]}]}}`
@@ -41,8 +39,6 @@ func TestAsicChips(t *testing.T) {
 	}
 }
 
-// Intent: ROA-4 part asic-chips, an absent field is a definitive empty state
-// with exit code 0, and a failed or unreadable answer is not that state.
 func TestAsicChipsResults(t *testing.T) {
 	for _, tc := range []struct {
 		name, body, want string
@@ -67,7 +63,6 @@ func TestAsicChipsResults(t *testing.T) {
 	}
 }
 
-// Intent: ROA-4 part asic-chips, one miner only and --fields selects row columns.
 func TestAsicChipsRefusedCallsSendNoRequest(t *testing.T) {
 	host, calls := scoreboardMiner(t, http.StatusOK, `{}`)
 	for _, tc := range []struct {
