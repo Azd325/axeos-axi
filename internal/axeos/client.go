@@ -294,7 +294,22 @@ func (c *Client) fetch(ctx context.Context, client *http.Client, endpoint string
 // answers HTTP 401 outside the private network, and HTTP 429 when all 10 WebSocket places are taken
 // (websocket_pre_handshake and websocket_log_task in ESP-Miner main/http_server/websocket.c and websocket_log.c, tags v2.15.3 and master).
 func (c *Client) OpenLogStream(ctx context.Context) (*ws.Conn, error) {
-	conn, err := ws.Dial(ctx, c.base, "/api/ws")
+	return c.openStream(ctx, "/api/ws", "log stream")
+}
+
+// OpenLiveStream opens /api/ws/live. The firmware sends the whole /api/system/info document first and then,
+// at most every 500 ms, the changed fields, each as {"event":"update","data":{...}}; the access check and the
+// 10 places are those of the log stream (main/http_server/websocket_api.c and websocket.c, tags v2.14.2 to v2.15.4 and master).
+func (c *Client) OpenLiveStream(ctx context.Context) (*ws.Conn, error) {
+	conn, err := c.openStream(ctx, "/api/ws/live", "live stream")
+	if conn != nil {
+		conn.MaxFrame = ws.MaxMessage
+	}
+	return conn, err
+}
+
+func (c *Client) openStream(ctx context.Context, path, subject string) (*ws.Conn, error) {
+	conn, err := ws.Dial(ctx, c.base, path)
 	var status *ws.StatusError
 	switch {
 	case err == nil:
@@ -302,9 +317,9 @@ func (c *Client) OpenLogStream(ctx context.Context) (*ws.Conn, error) {
 	case errors.As(err, &status):
 		switch {
 		case status.Code == http.StatusNotFound:
-			return nil, fmt.Errorf("%w for log stream", ErrNotFound)
+			return nil, fmt.Errorf("%w for %s", ErrNotFound, subject)
 		case status.Code == http.StatusFound && status.Location == "/":
-			return nil, fmt.Errorf("%w for log stream", ErrRootRedirect)
+			return nil, fmt.Errorf("%w for %s", ErrRootRedirect, subject)
 		case status.Code == http.StatusTooManyRequests:
 			return nil, ErrStreamFull
 		case status.Code == http.StatusUnauthorized || status.Code == http.StatusForbidden:

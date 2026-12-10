@@ -3,6 +3,7 @@ package app
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -46,6 +47,15 @@ func newParityMiner(t *testing.T, m *parityMiner) string {
 			defer func() { _ = s.Conn.Close() }()
 			s.Text("I (10) example: user example-worker connected\n")
 			s.Text("I (20) example: ssid example-wifi mac 02:00:00:00:00:10\n")
+			time.Sleep(time.Second)
+		case "/api/ws/live":
+			s := wstest.Upgrade(w, r, "")
+			defer func() { _ = s.Conn.Close() }()
+			b, err := os.ReadFile("../axeos/testdata/info.json")
+			if err != nil {
+				t.Error(err)
+			}
+			s.Text(update(t, json.RawMessage(b)))
 			time.Sleep(time.Second)
 		case "/api/system/logs":
 			w.Header().Set("Content-Type", "text/plain")
@@ -119,6 +129,7 @@ var parityCases = []parityCase{
 	{name: "logs_empty", args: []string{"logs"}, host: true},
 	{name: "logs_follow", args: []string{"logs", "--follow", "2"}, host: true},
 	{name: "logs_follow_show_private", args: []string{"logs", "--follow", "2", "--show-private"}, host: true},
+	{name: "watch", args: []string{"watch", "--for", "1"}, host: true},
 	{name: "restart_preview", args: []string{"restart"}, host: true},
 	{name: "tuning_preview", args: []string{"tuning", "--frequency", "550", "--core-voltage", "1150"}, host: true},
 	{name: "pool_preview", args: []string{"pool", "--url", "pool.example.org", "--port", "3333", "--user", "example-new"}, host: true},
@@ -132,6 +143,7 @@ var parityCases = []parityCase{
 	{name: "help_scoreboard", args: []string{"scoreboard", "--help"}},
 	{name: "help_wifi_scan", args: []string{"wifi-scan", "--help"}},
 	{name: "help_logs", args: []string{"logs", "--help"}},
+	{name: "help_watch", args: []string{"watch", "--help"}},
 	{name: "help_discover", args: []string{"discover", "--help"}},
 	{name: "help_restart", args: []string{"restart", "--help"}},
 	{name: "help_tuning", args: []string{"tuning", "--help"}},
@@ -166,6 +178,8 @@ var parityCases = []parityCase{
 	{name: "err_unreachable", args: []string{"info", "--host", "127.0.0.1:1"}},
 	{name: "err_logs_unreachable", args: []string{"logs", "--host", "127.0.0.1:1"}},
 	{name: "err_follow_unreachable", args: []string{"logs", "--follow", "2", "--host", "127.0.0.1:1"}},
+	{name: "err_watch_without_for", args: []string{"watch"}, host: true},
+	{name: "err_watch_unreachable", args: []string{"watch", "--for", "2", "--host", "127.0.0.1:1"}},
 	{name: "err_write_without_value", args: []string{"tuning"}, host: true},
 	{name: "err_tuning_value", args: []string{"tuning", "--frequency", "551"}, host: true},
 	{name: "err_skill_usage", args: []string{"skill"}},
@@ -178,7 +192,7 @@ var parityCases = []parityCase{
 
 var (
 	hostPattern    = regexp.MustCompile(`http://127\.0\.0\.1:[0-9]+`)
-	secondsPattern = regexp.MustCompile(`seconds_followed: [0-9.]+`)
+	secondsPattern = regexp.MustCompile(`seconds_(followed|watched): [0-9.]+`)
 	binPattern     = regexp.MustCompile(`(?m)^bin: .*$`)
 )
 
@@ -190,6 +204,7 @@ func runParity(t *testing.T, tc parityCase, extra ...string) (int, string) {
 func runParityIn(t *testing.T, tc parityCase, hostFile string, extra ...string) (int, string) {
 	t.Helper()
 	shortFollow(t)
+	shortWatch(t, 500*time.Millisecond)
 	m := &parityMiner{logs: ""}
 	if tc.miner != nil {
 		tc.miner(m)
@@ -224,7 +239,7 @@ func runParityIn(t *testing.T, tc parityCase, hostFile string, extra ...string) 
 	text := hostPattern.ReplaceAllString(out.String(), "HOST")
 	text = strings.ReplaceAll(text, tmp, "TMP")
 	text = strings.ReplaceAll(text, tildePath(hostFile), "HOSTFILE")
-	text = secondsPattern.ReplaceAllString(text, "seconds_followed: S")
+	text = secondsPattern.ReplaceAllString(text, "seconds_$1: S")
 	text = binPattern.ReplaceAllString(text, "bin: BIN")
 	return code, text
 }

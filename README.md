@@ -46,6 +46,7 @@ bin/axeos-axi firmware --check-release
 bin/axeos-axi scoreboard
 bin/axeos-axi wifi-scan --experimental
 bin/axeos-axi logs
+bin/axeos-axi watch --for 30
 bin/axeos-axi health
 bin/axeos-axi discover
 bin/axeos-axi restart
@@ -67,7 +68,7 @@ The GitHub request of `firmware --check-release` times out after ten seconds and
 The read commands send only GET requests to `/api/system/info`, `/api/system/asic`,
 `/api/system/statistics`, `/api/system/firmware/checksum`, `/api/system/scoreboard`,
 `/api/system/wifi/scan` and `/api/system/logs`, and mDNS queries from `discover`. `logs --follow` reads the WebSocket path
-`/api/ws`. `logs --lines` and `logs --follow` also read `/api/system/info`
+`/api/ws`, and `watch` reads the WebSocket path `/api/ws/live`. `logs --lines` and `logs --follow` also read `/api/system/info`
 first, to find the private values to replace. Three commands change the miner, each only
 with `--confirm`: `restart` sends one POST request to `/api/system/restart`, and `tuning` and
 `pool` each send one PATCH request to `/api/system`. With several miners, each of the three
@@ -83,6 +84,7 @@ sends that request one time for each miner.
 | `scoreboard` | One row per best-difficulty share, highest first: rank, difficulty and block-header time |
 | `wifi-scan` | Experimental; runs only with `--experimental`. The number of networks the miner sees and, for each, signal strength (`rssi`) and `authmode`; network names only with `--fields ssid`. The scan can restart the miner on firmware without the upstream fix |
 | `logs` | Line count and size in bytes of the miner log buffer; log lines only with `--lines`; with `--follow <seconds>`, each new line while it runs; private values replaced unless `--show-private` |
+| `watch` | A live view of one miner for `--for <seconds>`: one row every `--interval` seconds (default 5) with hashrate, temperatures, power, fan, shares, overheat and paused flags |
 | `health` | The verdict (`healthy`, `unhealthy` or `unknown`) and one row for each of eight rules: result, value read, limit and reason. Exit code 3 for an unhealthy miner |
 | `discover` | One row per miner found on the local network: address for `--host`, mDNS hostname, family and firmware |
 | `restart` | Without `--confirm`: the host, the request, the effect and the command that performs the restart; no request is sent. With `--confirm`: the result of the one restart request. With `--host` more than once: one row per miner |
@@ -428,7 +430,7 @@ A call with one `--host` prints exactly what it printed before.
 A help line names the command that prints the error message of a failed miner, up to three lines.
 Each default table with an answering miner adds one hint: the command with the `--host` flags of the call and `--fields <names>`, and a pointer to its `--help` for the names. A default `stats` table adds a `state` column when a miner reports a state, such as disabled statistics logging.
 
-`AXEOS_HOST` and the saved host each name one miner. The same host twice, an invalid host, or several hosts on `scoreboard`, `stats --samples`, `stats --columns`, `logs` or `health` is a usage error with exit code 2, and no request is sent.
+`AXEOS_HOST` and the saved host each name one miner. The same host twice, an invalid host, or several hosts on `scoreboard`, `stats --samples`, `stats --columns`, `logs`, `watch` or `health` is a usage error with exit code 2, and no request is sent.
 
 ## Writes to several miners
 
@@ -490,7 +492,7 @@ listed in command help or exact top-level JSON field names from the
 `scoreboard` and `wifi-scan` accept only the view names in their help, as row columns;
 `discover` accepts only the view names in its help;
 `logs`, `health`, `restart`, `tuning` and `pool` do not take `--fields`; `stats` does not combine `--fields` with `--samples` or `--columns`.
-For `info`, `asic` and the home view, firmware v2.15.3 sends some fields only on a condition,
+For `info`, `asic`, `watch` and the home view, firmware v2.15.3 sends some fields only on a condition,
 for example `power_fault` during a fault. `--help` lists them as `conditional_fields`.
 With `--fields`, such a name that the miner omits prints `null`.
 The single-miner home view prints four hints: `health` for a verdict, `info` for detail, `discover` for other miners and `--help` for all commands. `health` and `info` carry the selected host, including a saved host. With `--fields` it prints no `help` field. The write commands and `skill install` are listed in `--help`.
@@ -607,13 +609,40 @@ request or the connection failed). All of them end with exit code 1.
 A follow holds 1 of the 10 WebSocket places of the miner. The web interface of the miner shares these
 places, so a follow can fail with `connections_full` while others are connected. The tool has its own small
 WebSocket client in `internal/ws`: it reads text frames, answers a ping and closes cleanly, refuses a frame
-larger than 16 KiB and a message larger than 64 KiB, treats a masked frame from the server as a protocol
+larger than 16 KiB (64 KiB for `watch`) and a message larger than 64 KiB, treats a masked frame from the server as a protocol
 fault, and has no function that sends a data frame. The firmware has the path since v2.2.0; the limit of
 10 places and the HTTP 429 answer exist since v2.10.0.
 
 ```sh
 bin/axeos-axi logs --follow 30
 bin/axeos-axi logs --follow 300 --show-private
+```
+
+### `watch`
+
+`watch --for <seconds>` shows the values of one miner while they change. The number is a whole number
+of seconds from 1 to 300 and is the time limit; without it the command is a usage error.
+It opens one WebSocket to `/api/ws/live` and sends no other request. The miner sends its full state first
+and then, at most every 500 ms, the values that changed. `watch` prints the first row when the full state
+arrives and then one row every `--interval <seconds>` (default 5) with the latest values, not one for each change.
+
+A row holds `elapsed_s` and the `hashrate`, `temperature`, `power_w`, `fan`, `shares`, `overheat` and `paused`
+fields of the home view. `--fields` replaces the fields after `elapsed_s`; it takes view fields and exact API
+field names, as the home view does, and a private value such as the hostname or the Wi-Fi name prints only when
+named there.
+
+The output is a stream: `watch_limit_s` and `interval_s`, then `row_1`, `row_2` and so on, each printed when it
+is due, then `rows`, `seconds_watched` and `ended`, which is `time_limit`, `closed_by_miner` or `interrupted`.
+With `--json` it is one JSON object per line. Ctrl-C closes the connection and ends with exit code 0.
+A connection that breaks, or a miner that sends nothing for 10 seconds, ends with `connection_lost` and exit code 1,
+so old values do not print as current. Other errors are `not_supported` (firmware without the path),
+`connections_full`, `access_refused`, `handshake_failed`, `protocol_error` and `miner_read_failed`, all with exit code 1.
+A watch holds 1 of the 10 WebSocket places of the miner, which the web interface and `logs --follow` share.
+The firmware has the path in v2.14.2 and later releases that were traced (v2.15.3, v2.15.4).
+
+```sh
+bin/axeos-axi watch --for 30
+bin/axeos-axi watch --for 60 --interval 2 --fields hashrate,power_w
 ```
 
 ### `firmware --check-release`

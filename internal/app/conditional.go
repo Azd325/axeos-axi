@@ -12,5 +12,5 @@ var conditionalInfoFields = []string{
 const conditionalFieldsHelp = "fields the firmware sends only on a condition print null when absent"
 
 func readsInfoFields(command string) bool {
-	return command == "" || command == "info" || command == "asic"
+	return command == "" || command == "info" || command == "asic" || command == "watch"
 }

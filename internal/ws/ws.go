@@ -56,6 +56,8 @@ func (e *StatusError) Error() string { return fmt.Sprintf("the server answered H
 type Conn struct {
 	conn net.Conn
 	br   *bufio.Reader
+	// MaxFrame, when set, replaces MaxFramePayload. /api/ws/live sends the whole info document in one frame.
+	MaxFrame int
 }
 
 // DialControl, when set, runs before each connection attempt with the resolved address. Tests use it to refuse real miners.
@@ -238,8 +240,12 @@ func (c *Conn) readFrame() (op byte, final bool, payload []byte, err error) {
 	if op&0x8 != 0 && (!final || length > 125) {
 		return 0, false, nil, fmt.Errorf("%w: invalid control frame", ErrProtocol)
 	}
-	if length > MaxFramePayload {
-		return 0, false, nil, fmt.Errorf("%w: %d bytes, limit %d", ErrFrameTooLarge, length, MaxFramePayload)
+	limit := MaxFramePayload
+	if c.MaxFrame > 0 {
+		limit = c.MaxFrame
+	}
+	if length > uint64(limit) {
+		return 0, false, nil, fmt.Errorf("%w: %d bytes, limit %d", ErrFrameTooLarge, length, limit)
 	}
 	payload = make([]byte, length)
 	if _, err = io.ReadFull(c.br, payload); err != nil {

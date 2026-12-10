@@ -1,0 +1,5 @@
+exit: 2
+error:
+  code: usage
+  message: "watch requires --for <seconds>, whole seconds from 1 to 300; usage: axeos-axi watch --for <seconds> [--interval <seconds>]"
+help: "valid flags: --host, --for, --interval, --fields, --json, --help, -v, -V, --version; commands: info, asic, stats, firmware, scoreboard, wifi-scan, logs, health, discover, watch, restart, tuning, pool, host, skill, setup, session"

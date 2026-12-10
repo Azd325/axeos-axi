@@ -1,0 +1,16 @@
+exit: 0
+watch_limit_s: 1
+interval_s: 5
+row_1:
+  elapsed_s: 0
+  hashrate: current=1039.52 GH/s; 1h=1070.27 GH/s; expected=1071.00 GH/s
+  temperature: chip=65.12 C; regulator=73.00 C
+  power_w: 20.1245117
+  fan: speed=60.74 %; rpm=4057
+  shares: accepted=1908; rejected=11
+  overheat: false
+  paused: false
+rows: 1
+seconds_watched: S
+ended: time_limit
+help[1]: "Run `axeos-axi health --host 'HOST'` for a verdict on the miner state"

@@ -231,7 +231,7 @@ func maskSeconds(m members) members {
 	for i, f := range m {
 		out[i] = f
 		switch f.key {
-		case "seconds_followed":
+		case "seconds_followed", "seconds_watched":
 			out[i].value = "S"
 		case "bin":
 			out[i].value = "BIN"
@@ -251,7 +251,7 @@ func TestJSONCarriesTheValuesOfTheTOONOutput(t *testing.T) {
 			want := maskSeconds(parseTOON(t, toon))
 			var got members
 			documents := parseJSONLines(t, text)
-			if !strings.HasPrefix(tc.name, "logs_follow") && len(documents) != 1 {
+			if !strings.HasPrefix(tc.name, "logs_follow") && tc.name != "watch" && len(documents) != 1 {
 				t.Fatalf("%d JSON objects, want 1: %s", len(documents), text)
 			}
 			for _, document := range documents {
