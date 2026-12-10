@@ -116,6 +116,7 @@ func hashrateRule(info map[string]any) ruleResult {
 	}
 	if degraded {
 		shownWarn = math.Ceil(warnFloor*100-hashrateEpsilon) / 100
+		shownFail = math.Floor(failFloor*100+hashrateEpsilon) / 100
 	}
 	limit = fmt.Sprintf("degraded below %.2f GH/s (%.0f%% of expected %.2f GH/s), failed below %.2f GH/s (%.0f%%)", shownWarn, degradedHashrateShare*100, expected, shownFail, minHashrateShare*100)
 	reason := fmt.Sprintf("1h hashrate is %.2f%% of the expected hashrate", shareOfExpected(hour, expected))
@@ -167,6 +168,9 @@ func temperatureRule(name, field string, enter, clear float64, info map[string]a
 	n, ok := number(info, field)
 	if !ok {
 		return unknownRule(name, limit, field)
+	}
+	if n < 0 {
+		return ruleResult{name, ruleUnknown, "unknown", limit, field + " is below 0 C"}
 	}
 	value := fmt.Sprintf("%.1f C", n)
 	if n >= enter {

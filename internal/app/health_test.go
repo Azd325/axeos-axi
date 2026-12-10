@@ -62,6 +62,8 @@ func TestHealthRules(t *testing.T) {
 		{"hashrate value stays below the limit", map[string]any{"hashRate_1h": 856.796}, "unhealthy", 3, "hashrate", "failed", "1h hashrate is 79.99% of the expected hashrate"},
 		{"rejected just above the limit", map[string]any{"sharesAccepted": 18999, "sharesRejected": 1001}, "unhealthy", 3, "rejected_shares", "failed", "5.01% of all shares are rejected"},
 		{"fault wins over too early", map[string]any{"uptimeSeconds": 30, "miningPaused": true}, "unhealthy", 3, "mining_paused", "failed", "mining is paused"},
+		{"chip temperature not initialized", map[string]any{"temp": -1.0}, "unknown", 1, "chip_temperature", "unknown", "temp is below 0 C"},
+		{"regulator temperature not initialized", map[string]any{"vrTemp": -1.0}, "unknown", 1, "regulator_temperature", "unknown", "vrTemp is below 0 C"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			host, calls := miner(t, healthInfo(t, tc.changes))
@@ -256,12 +258,17 @@ func TestHealthPrintedValuesDoNotReachTheLimit(t *testing.T) {
 		{"failed hashrate", map[string]any{"hashRate_1h": 856.796}, "hashrate", "856.79 GH/s"},
 		{"failed hashrate below a rounded-down limit", map[string]any{"expectedHashrate": 433.59, "hashRate_1h": 346.871}, "hashrate", "346.87 GH/s"},
 		{"exact hashrate", map[string]any{"hashRate_1h": 1.15, "expectedHashrate": 1.15}, "hashrate", "1.15 GH/s"},
+		{"degraded hashrate stays at the printed fail floor", map[string]any{"expectedHashrate": 433.57, "hashRate_1h": 346.857}, "hashrate", "346.85 GH/s"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			host, _ := miner(t, healthInfo(t, tc.changes))
 			_, out := execute(t, New(func(string) string { return host }), "health")
-			if row := ruleRow(t, out, tc.rule); !strings.Contains(row, ","+tc.want+",") {
+			row := ruleRow(t, out, tc.rule)
+			if !strings.Contains(row, ","+tc.want+",") {
 				t.Fatalf("row %q, want value %q", row, tc.want)
+			}
+			if tc.name == "degraded hashrate stays at the printed fail floor" && (!strings.Contains(row, "failed below 346.85 GH/s") || strings.Contains(row, "346.86")) {
+				t.Fatalf("row %q prints a fail floor the value has not crossed", row)
 			}
 		})
 	}

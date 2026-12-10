@@ -232,7 +232,7 @@ bin/axeos-axi health --host 192.0.2.10
 | `fan` | `fanrpm` is 0 while `hashRate` is above 0 | |
 | `reduced_after_overheat` | | the fan is manual at 100 % |
 
-A failed rule is unchanged: it still fails, and it still wins over a degraded rule. `hashrate` and
+A failed rule wins over a degraded rule. `hashrate` and
 `rejected_shares` give `too_early` in the first 10 minutes of uptime; the reason says "too early to
 judge". `rejected_shares` is also `too_early` with 0 shares. A second fan is not judged. The firmware
 resets the share counters when it switches to the fallback pool.
