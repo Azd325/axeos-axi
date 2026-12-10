@@ -509,7 +509,7 @@ Without `--confirm` the command sends no write request. It prints `sent: false`,
 | Command | Columns without `--confirm` | Columns with `--confirm` |
 | --- | --- | --- |
 | `restart` | `host`, `uptime_s`, `changes`, `error` | `host`, `uptime_s`, `result`, `error` |
-| `pause`, `resume` | `host`, `mining_paused_present`, `mining_paused_new`, `changes`, `error` | `host`, the same values, `result`, `restore`, `error` |
+| `pause`, `resume` | `host`, `mining_paused_present`, `mining_paused_new`, `changes`, `restore`, `error` | `host`, the same values, `result`, `restore`, `error` |
 | `pool` | `host`, the present and the new value of each named setting (such as `fallback_port_present` and `fallback_port_new`), `changes`, `error` | `host`, the same values, `result`, `restore`, `error` |
 | `tuning` | `host`, the present and the new value of each named setting (`frequency_mhz_present`, `frequency_mhz_new`, `core_voltage_set_mv_present`, `core_voltage_set_mv_new`), `changes`, `error` | `host`, the same values, `result`, `restore`, `error` |
 
@@ -524,7 +524,7 @@ With `--confirm` the command writes only when each miner passes the check:
 3. The first failed write stops the call. That row has the result `failed` and the error code (`restart_not_sent`, `restart_unconfirmed` or `restart_failed`, and the same three codes with `pool_`, `tuning_`, `pause_` or `resume_`; a `pause` or `resume` on firmware without the path has `not_supported`). Each later row is `not_attempted`. The `result` line has the error message.
 
 The command does not set a changed miner back by itself. For `pool`, `tuning`, `pause` and `resume`, the column `restore` has the complete command line that sets the previous values of that one miner again.
-It is printed for each `changed` miner and for a `failed` miner that got the request. A pool user is in it only with `--show-user`, and a confirmed change of a user needs `--show-user`, as with one miner.
+It is printed for each `changed` miner and for a `failed` miner that got the request; the preview of `pause` and `resume` also prints it for each miner that passes the check. A pool user is in it only with `--show-user`, and a confirmed change of a user needs `--show-user`, as with one miner.
 A restart has no command that reverses it, and the result says so.
 
 `sent` is `true` when one or more write requests were sent, and `changed` counts the miners with the result `changed`.

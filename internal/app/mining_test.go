@@ -8,8 +8,6 @@ import (
 	"testing"
 )
 
-// The intent of these tests is the task of the pause and resume writes: a preview from info with no write request,
-// exactly one POST for each miner with --confirm, and not_supported on firmware without the path.
 const (
 	pauseCall  = "POST /api/system/pause"
 	resumeCall = "POST /api/system/resume"
@@ -131,7 +129,7 @@ func TestPauseOfSeveralMiners(t *testing.T) {
 	second, secondCalls := miningMiner(t, true, accepted())
 	code, out := execute(t, New(noHost), onHosts([]string{"pause"}, first, second)...)
 	want := "request: POST /api/system/pause\nsent: false\ncount: 2\nfailed: 0\n" +
-		fmt.Sprintf("miners[2]{host,mining_paused_present,mining_paused_new,changes,error}:\n  %q,false,true,true,null\n  %q,true,true,false,null\n", first, second) +
+		fmt.Sprintf("miners[2]{host,mining_paused_present,mining_paused_new,changes,restore,error}:\n  %q,false,true,true,\"axeos-axi resume --host '%s' --confirm\",null\n  %q,true,true,false,\"axeos-axi pause --host '%s' --confirm\",null\n", first, first, second, second) +
 		"effect: on each miner the ASIC stops hashing and power drops; a restart resumes mining\n" +
 		"execute: \"axeos-axi pause " + hostList(first, second) + " --confirm\"\n"
 	if code != 0 || out != want {

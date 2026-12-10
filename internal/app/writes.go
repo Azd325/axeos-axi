@@ -30,6 +30,7 @@ type severalWrite struct {
 	request, effect, arguments string
 	columns                    []string
 	hiddenUser, restores       bool
+	previewRestores            bool
 	check                      func(context.Context, *axeos.Client, string) minerWrite
 	inspect                    func(hostArg string) string
 	verify                     func(hosts string) string
@@ -237,6 +238,9 @@ func writeMiners(ctx context.Context, clients []*axeos.Client, opts options, std
 				changes = m.changes
 			}
 			row = append(row, output.Field{Name: "changes", Value: changes})
+			if job.previewRestores {
+				row = append(row, output.Field{Name: "restore", Value: m.restore})
+			}
 		case job.restores:
 			var restore any
 			if results[i] == "changed" || results[i] == "failed" {
@@ -339,7 +343,7 @@ func severalWritesHelp(command string) string {
 			severalWritesRules + "; a failed write is restart_not_sent, restart_unconfirmed or restart_failed; a restart has no command that reverses it"
 	}
 	if m, ok := miningCommand(command); ok {
-		return "with --host given more than once: each call first sends one GET /api/system/info to each miner, at the same time, as the check; prints request, sent, count, failed and miners, a table with one row per miner in the order of the flags; without --confirm the columns are host, mining_paused_present, mining_paused_new, changes and error, no write request is sent, and execute has the complete command; with --confirm the columns are host, the same values, result, restore and error, and the result is changed, failed or not_attempted; restore is the complete command that sets the previous state of that one miner again, printed for each changed miner and for a failed miner that got the request" +
+		return "with --host given more than once: each call first sends one GET /api/system/info to each miner, at the same time, as the check; prints request, sent, count, failed and miners, a table with one row per miner in the order of the flags; without --confirm the columns are host, mining_paused_present, mining_paused_new, changes, restore and error, no write request is sent, and execute has the complete command; with --confirm the columns are host, the same values, result, restore and error, and the result is changed, failed or not_attempted; restore is the complete command that sets the previous state of that one miner again, printed in the preview for each miner that passes the check, and with --confirm for each changed miner and for a failed miner that got the request" +
 			severalWritesRules + "; a miner fails the check when its read fails or when it reports no miningPaused (not_supported); a failed write is " + m.command + "_not_sent, " + m.command + "_unconfirmed, " + m.command + "_failed or not_supported"
 	}
 	reads, example, values := "one GET /api/system/info", "port_present and port_new", ""

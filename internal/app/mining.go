@@ -93,10 +93,11 @@ func mining(ctx context.Context, client *axeos.Client, m miningWrite, opts optio
 
 func miningSeveral(m miningWrite) severalWrite {
 	return severalWrite{
-		request:  m.request(),
-		effect:   "on each miner " + m.effect,
-		columns:  []string{"mining_paused_present", "mining_paused_new"},
-		restores: true,
+		request:         m.request(),
+		effect:          "on each miner " + m.effect,
+		columns:         []string{"mining_paused_present", "mining_paused_new"},
+		restores:        true,
+		previewRestores: true,
 		check: func(ctx context.Context, client *axeos.Client, host string) minerWrite {
 			info, err := client.Get(ctx, "info")
 			if err != nil {

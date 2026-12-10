@@ -40,7 +40,7 @@ The single-miner home view offers four next commands: `health` and `info` with t
 - Such a call first reads `info` of each miner, and `tuning` also reads `asic`. Without `--confirm` it prints one row per miner with the present value, the new value and `changes`, and it sends no write request.
 - With `--confirm`, when a miner fails that check, no write request goes to any miner. Else the miners get the request one after the other, and the first failed write stops the call.
 - Each row has a `result`: `changed`, `failed` or `not_attempted`. Exit code `0` only when each result is `changed`.
-- The tool does not set a changed miner back by itself. For `pool`, `tuning`, `pause` and `resume`, the column `restore` has the command that sets the previous values of that one miner again. A restart has no reverse.
+- The tool does not set a changed miner back by itself. For `pool`, `tuning`, `pause` and `resume`, the column `restore` has the command that sets the previous values of that one miner again; the preview of `pause` and `resume` has this column too. A restart has no reverse.
 - Firmware v2.15.3 reports the pool values from before a write on the next read, and the stored values are the new ones; a successful `pool` result and a several-miner result with a changed miner say so in `note`, a `pool_unconfirmed` result says so in `help`, and `pool_failed` and `pool_not_sent` do not say so because no write was stored. A second `pool` call directly after the first reads those old values, so its preview and its restore command can show the value from before the first write, and it sends the old complete record, so it sets the first change back. The restore command that the first call printed is the correct one.
 
 ## Private values
