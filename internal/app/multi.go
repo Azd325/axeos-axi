@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	severalHostsCommands = "the home view, `info`, `asic` (without `--chips`), `stats`, `firmware`, `restart`, `tuning` and `pool`"
+	severalHostsCommands = "the home view, `info`, `asic` (without `--chips`), `stats`, `firmware`, `restart`, `tuning`, `pool`, `pause` and `resume`"
 	maxFailureHelp       = 3
 )
 
@@ -142,7 +142,7 @@ func (v *minerView) selected(opts options) (output.Object, string) {
 
 func severalHostsError(opts options, tableStats bool) error {
 	switch opts.command {
-	case "", "info", "asic", "firmware", "restart", "tuning", "pool", "discover", "skill", "host", "setup", "session":
+	case "", "info", "asic", "firmware", "restart", "tuning", "pool", "pause", "resume", "discover", "skill", "host", "setup", "session":
 		return nil
 	case "stats":
 		if !tableStats {

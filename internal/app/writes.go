@@ -141,6 +141,9 @@ func writeFailureCode(command string, err error) string {
 	case errors.Is(err, axeos.ErrNoAnswer):
 		return command + "_unconfirmed"
 	}
+	if _, isMining := miningCommand(command); isMining && axeos.PathMissing(err) {
+		return "not_supported"
+	}
 	return command + "_failed"
 }
 
@@ -155,7 +158,10 @@ func hostArguments(hosts []string) string {
 func writeMiners(ctx context.Context, clients []*axeos.Client, opts options, stdout io.Writer) int {
 	isPool := opts.command == "pool"
 	var job severalWrite
+	m, isMining := miningCommand(opts.command)
 	switch opts.command {
+	case "pause", "resume":
+		job = miningSeveral(m)
 	case "pool":
 		job = poolSeveral(opts)
 	case "tuning":
@@ -301,6 +307,9 @@ func writeMiners(ctx context.Context, clients []*axeos.Client, opts options, std
 	case opts.command == "restart":
 		result = "each miner accepted the restart and stops hashing until it is up again; a restart has no command that reverses it"
 		help = append(help, verify+" when it is up again")
+	case isMining:
+		result = "each miner accepted the request; " + job.effect
+		help = append(help, verify)
 	case isPool:
 		result = "each miner accepted the request; " + poolEffect
 		help = append(help, verify, runHint("axeos-axi restart "+hosts, "for a preview of the restart that makes each changed miner use the stored values"))
@@ -328,6 +337,10 @@ func severalWritesHelp(command string) string {
 	if command == "restart" {
 		return "with --host given more than once: each call first sends one GET /api/system/info to each miner, at the same time, as the check; prints request, sent, count, failed and miners, a table with one row per miner in the order of the flags; without --confirm the columns are host, uptime_s, changes and error, no restart request is sent, and execute has the complete command; with --confirm the columns are host, uptime_s, result and error, and the result is changed, failed or not_attempted" +
 			severalWritesRules + "; a failed write is restart_not_sent, restart_unconfirmed or restart_failed; a restart has no command that reverses it"
+	}
+	if m, ok := miningCommand(command); ok {
+		return "with --host given more than once: each call first sends one GET /api/system/info to each miner, at the same time, as the check; prints request, sent, count, failed and miners, a table with one row per miner in the order of the flags; without --confirm the columns are host, mining_paused_present, mining_paused_new, changes and error, no write request is sent, and execute has the complete command; with --confirm the columns are host, the same values, result, restore and error, and the result is changed, failed or not_attempted; restore is the complete command that sets the previous state of that one miner again, printed for each changed miner and for a failed miner that got the request" +
+			severalWritesRules + "; a miner fails the check when its read fails or when it reports no miningPaused (not_supported); a failed write is " + m.command + "_not_sent, " + m.command + "_unconfirmed, " + m.command + "_failed or not_supported"
 	}
 	reads, example, values := "one GET /api/system/info", "port_present and port_new", ""
 	if command == "tuning" {

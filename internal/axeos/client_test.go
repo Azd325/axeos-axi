@@ -241,7 +241,7 @@ func TestWriteAllowlistAndUnansweredRequest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, endpoint := range []string{"info", "asic", "statistics", "firmware/checksum", "scoreboard", "logs", "pause", "OTA", "restart?x=1", ""} {
+	for _, endpoint := range []string{"info", "asic", "statistics", "firmware/checksum", "scoreboard", "logs", "identify", "OTA", "restart?x=1", ""} {
 		if err := c.Post(context.Background(), endpoint); err == nil {
 			t.Errorf("unapproved write endpoint %q", endpoint)
 		}

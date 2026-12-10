@@ -461,13 +461,14 @@ func TestNoFlagReadsTheHostsOfAWriteFromDiscover(t *testing.T) {
 	a.Browser = &fakeBrowser{services: advertisedMiners()}
 	for _, args := range [][]string{
 		{"restart", "--all"}, {"restart", "--discover", "--confirm"}, {"restart", "--discovered"}, {"pool", "--all", "--fallback-port", "4444"}, {"pool", "--fallback-port", "4444", "--timeout", "1"},
+		{"pause", "--all"}, {"pause", "--discover", "--confirm"}, {"resume", "--discovered", "--confirm"},
 	} {
 		code, out := execute(t, a, args...)
 		if code != 2 || !strings.Contains(out, "code: usage") {
 			t.Errorf("args=%v code=%d out=%s", args, code, out)
 		}
 	}
-	for _, command := range []string{"restart", "pool"} {
+	for _, command := range []string{"restart", "pool", "pause", "resume"} {
 		if flags := validFlags(command); strings.Contains(flags, "discover") || strings.Contains(flags, "--all") {
 			t.Errorf("%s flags: %s", command, flags)
 		}
@@ -479,6 +480,8 @@ func TestWriteHelpStatesTheRulesForSeveralMiners(t *testing.T) {
 	for command, want := range map[string][]string{
 		"restart": {"repeat --host to change several miners in one call", "several_miners: \"with --host given more than once: each call first sends one GET /api/system/info to each miner", "the result is changed, failed or not_attempted", "a restart has no command that reverses it", "no flag takes the hosts from discover"},
 		"pool":    {"repeat --host to change several miners in one call", "several_miners: \"with --host given more than once: each call first sends one GET /api/system/info to each miner", "the result is changed, failed or not_attempted", "restore is the complete command that sets the previous values of that one miner again", "no flag takes the hosts from discover"},
+		"pause":   {"repeat --host to change several miners in one call", "mining_paused_present, mining_paused_new", "restore is the complete command that sets the previous state of that one miner again", "no flag takes the hosts from discover"},
+		"resume":  {"repeat --host to change several miners in one call", "mining_paused_present, mining_paused_new", "restore is the complete command that sets the previous state of that one miner again", "no flag takes the hosts from discover"},
 		"tuning":  {"repeat --host to change several miners in one call", "several_miners: \"with --host given more than once: each call first sends one GET /api/system/info and one GET /api/system/asic to each miner", "the result is changed, failed or not_attempted", "restore is the complete command that sets the previous values of that one miner again", "the list of each miner must have it", "the column allowed with the list of that miner", "no flag takes the hosts from discover"},
 	} {
 		code, out := execute(t, a, command, "--help")
