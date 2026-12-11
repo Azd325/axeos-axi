@@ -13,7 +13,7 @@ import (
 )
 
 const (
-	severalHostsCommands = "the home view, `info`, `asic`, `stats`, `firmware`, `restart`, `tuning` and `pool`"
+	severalHostsCommands = "the home view, `info`, `asic` (without `--chips`), `stats`, `firmware`, `restart`, `tuning` and `pool`"
 	maxFailureHelp       = 3
 )
 
