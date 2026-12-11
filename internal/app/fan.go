@@ -199,14 +199,22 @@ func fan(ctx context.Context, client *axeos.Client, opts options, stdout io.Writ
 		return write(stdout, fields)
 	}
 	verify := fanVerify(hostArg)
+	// A sent write can be applied without an answer, so each failure after it keeps what the miner had before.
+	recovery := verify
+	if restore := plan.restore(opts.host); restore != nil {
+		recovery += "; " + runHint(restore.(string), "to set the previous values again")
+	}
+	for _, note := range notes {
+		recovery += "; " + note.(string)
+	}
 	err = client.Patch(ctx, plan.settings)
 	switch {
 	case errors.Is(err, axeos.ErrNotSent):
 		return failure(stdout, 1, "fan_not_sent", err.Error(), connectivityHelp)
 	case errors.Is(err, axeos.ErrNoAnswer):
-		return failure(stdout, 1, "fan_unconfirmed", err.Error()+"; the change is unconfirmed", verify+"; read them before another write")
+		return failure(stdout, 1, "fan_unconfirmed", err.Error()+"; the change is unconfirmed", recovery+"; read the values before another write")
 	case err != nil:
-		return failure(stdout, 1, "fan_failed", err.Error()+"; the miner did not confirm the change", verify)
+		return failure(stdout, 1, "fan_failed", err.Error()+"; the miner did not confirm the change", recovery)
 	}
 	help := []any{verify}
 	if restore := plan.restore(opts.host); restore != nil {

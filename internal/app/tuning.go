@@ -168,20 +168,21 @@ func tuning(ctx context.Context, client *axeos.Client, opts options, stdout io.W
 		))
 	}
 	verify := runHint("axeos-axi asic --host "+hostArg, "to show frequency_mhz and core_voltage_set_mv")
+	previous := runHint(command+plan.previousArguments()+" --confirm", "to set the previous values again")
 	err := client.Patch(ctx, plan.settings)
 	switch {
 	case errors.Is(err, axeos.ErrNotSent):
 		return failure(stdout, 1, "tuning_not_sent", err.Error(), connectivityHelp)
 	case errors.Is(err, axeos.ErrNoAnswer):
-		return failure(stdout, 1, "tuning_unconfirmed", err.Error()+"; the change is unconfirmed", verify+"; read them before another write")
+		return failure(stdout, 1, "tuning_unconfirmed", err.Error()+"; the change is unconfirmed", verify+"; read them before another write; "+previous)
 	case err != nil:
-		return failure(stdout, 1, "tuning_failed", err.Error()+"; the miner did not confirm the change", verify)
+		return failure(stdout, 1, "tuning_failed", err.Error()+"; the miner did not confirm the change", verify+"; "+previous)
 	}
 	return write(stdout, append(fields,
 		output.Field{Name: "sent", Value: true},
 		output.Field{Name: "settings", Value: rows},
 		output.Field{Name: "result", Value: "the miner accepted the request; " + tuningEffect},
-		output.Field{Name: "help", Value: []any{verify, runHint(command+plan.previousArguments()+" --confirm", "to set the previous values again")}},
+		output.Field{Name: "help", Value: []any{verify, previous}},
 	))
 }
 

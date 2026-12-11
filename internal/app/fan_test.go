@@ -1,10 +1,12 @@
 package app
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 )
 
+// Intent of these tests: the filed goal of the fan write and the write rules of VISION.md.
 const fanInfoRead = "GET /api/system/info"
 
 func fanState(auto int, target, minSpeed float64) func(info, asic map[string]any) {
@@ -13,8 +15,6 @@ func fanState(auto int, target, minSpeed float64) func(info, asic map[string]any
 	}
 }
 
-// Intent (filed goal of the fan write): without --confirm print the present and new value of each named
-// setting, the effect and the restore command, and send no write.
 func TestFanWithoutConfirmSendsNoWrite(t *testing.T) {
 	for _, tc := range []struct {
 		name, body, rows, execute, restore string
@@ -27,7 +27,7 @@ func TestFanWithoutConfirmSendsNoWrite(t *testing.T) {
 			host, calls := tuningMiner(t, fanState(1, 65, 25), settingsSaved)
 			code, out := execute(t, New(func(string) string { return host }), tc.args...)
 			want := "host: \"" + host + "\"\nrequest: PATCH /api/system\nbody:\n" + tc.body + "sent: false\n" + tc.rows +
-				"effect: \"" + fanEffect + "\"\n" +
+				"effect: \"the values are active without a restart, and the miner keeps them across a restart; while the miner is overheated, paused or without a pool, the firmware holds its own fan speed\"\n" +
 				"execute: \"axeos-axi fan --host '" + host + "' " + tc.execute + " --confirm\"\n" +
 				"restore: \"axeos-axi fan --host '" + host + "' " + tc.restore + " --confirm\"\n"
 			if code != 0 || out != want {
@@ -40,7 +40,6 @@ func TestFanWithoutConfirmSendsNoWrite(t *testing.T) {
 	}
 }
 
-// Intent (filed goal): with --confirm exactly one PATCH that carries only the named keys.
 func TestFanWithConfirmSendsOneWriteWithTheNamedKeys(t *testing.T) {
 	for _, tc := range []struct {
 		name, write string
@@ -63,8 +62,6 @@ func TestFanWithConfirmSendsOneWriteWithTheNamedKeys(t *testing.T) {
 	}
 }
 
-// Intent (filed goal): fan --auto sets back the manual 100 percent that an overheat leaves. No flag
-// selects manual mode, so the output must not offer a restore command for the mode.
 func TestFanAutoOnAManualMinerStatesThatTheModeIsNotRestored(t *testing.T) {
 	for _, tc := range []struct {
 		name, restore string
@@ -87,7 +84,6 @@ func TestFanAutoOnAManualMinerStatesThatTheModeIsNotRestored(t *testing.T) {
 	}
 }
 
-// Intent (filed goal): a value outside 35 to 66 or 0 to 99 is a usage error and sends no request.
 func TestFanRejectsInputBeforeNetwork(t *testing.T) {
 	for want, args := range map[string][]string{
 		"--target requires a whole number from 35 to 66":                            {"fan", "--target", "67"},
@@ -113,7 +109,6 @@ func TestFanRejectsInputBeforeNetwork(t *testing.T) {
 	}
 }
 
-// Intent (VISION: only changes that the tool can reverse; a missing value is never inferred).
 func TestFanRefusalsSendNoWrite(t *testing.T) {
 	for _, tc := range []struct {
 		name, code string
@@ -134,7 +129,6 @@ func TestFanRefusalsSendNoWrite(t *testing.T) {
 	}
 }
 
-// Intent (filed goal): several miners are an explicit list with one PATCH each; one failed check stops all writes.
 func TestFanSeveralMiners(t *testing.T) {
 	manual, manualCalls := tuningMiner(t, fanState(0, 60, 25), settingsSaved)
 	auto, autoCalls := tuningMiner(t, fanState(1, 60, 25), settingsSaved)
@@ -155,5 +149,33 @@ func TestFanSeveralMiners(t *testing.T) {
 	code, out = execute(t, New(noHost), "fan", "--target", "55", "--host", good, "--host", bad, "--confirm")
 	if code != 1 || !strings.Contains(out, "sent: false\n") || goodCalls() != fanInfoRead || badCalls() != fanInfoRead {
 		t.Fatalf("code=%d requests=%s | %s\n%s", code, goodCalls(), badCalls(), out)
+	}
+}
+
+func TestFanFailedWriteKeepsThePreviousValues(t *testing.T) {
+	drop := func(w http.ResponseWriter, _ *http.Request) {
+		conn, _, err := w.(http.Hijacker).Hijack()
+		if err != nil {
+			t.Error(err)
+			return
+		}
+		_ = conn.Close()
+	}
+	for _, tc := range []struct {
+		code   string
+		answer http.HandlerFunc
+	}{
+		{"fan_unconfirmed", drop},
+		{"fan_failed", restartAnswer(http.StatusBadRequest, "text/plain", "Wrong API input")},
+	} {
+		t.Run(tc.code, func(t *testing.T) {
+			host, _ := tuningMiner(t, fanState(0, 60, 25), tc.answer)
+			code, out := execute(t, New(func(string) string { return host }), "fan", "--auto", "--target", "55", "--confirm")
+			if code != 1 || !strings.Contains(out, "code: "+tc.code+"\n") ||
+				!strings.Contains(out, "Run `axeos-axi fan --host '"+host+"' --target 60 --confirm` to set the previous values again") ||
+				!strings.Contains(out, "this tool cannot set manual fan mode again; the browser UI can; the manual speed before this write is 100 %") {
+				t.Fatalf("code=%d\n%s", code, out)
+			}
+		})
 	}
 }
