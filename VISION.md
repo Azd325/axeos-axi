@@ -27,9 +27,11 @@ It owns exactly one thing: a small, truthful command-line interface to the miner
 - A state-changing command without the confirmation flag sends no state-changing request; it may read the present value to show it, and it prints the present value and the new value.
 - With the confirmation flag it sends exactly one request for each miner; the flag is valid in the first call.
 - A write can name several miners as an explicit list, and the preview lists each miner with its present value; a write to every discovered miner is refused.
-- Restart, tuning (frequency and core voltage), pool configuration, and pause and resume of mining are accepted writes.
+- Restart, tuning (frequency and core voltage), fan settings (automatic mode, temperature target and minimum speed), pool configuration, and pause and resume of mining are accepted writes.
 - Tuning accepts only values from the list the miner reports; a value outside it is an error.
+- The miner reports no list of fan values, so `fan` accepts only the ranges traced in the firmware source: a temperature target from 35 to 66 and a minimum speed from 0 to 99; a value outside is a usage error and sends no request.
 - The tool makes only changes that one more command of the tool can reverse.
+  The one exception is `fan --auto` on a miner in manual fan mode: it sets back automatic mode, which an overheat turns off, and the tool has no command for manual mode.
 - Firmware update and Wi-Fi configuration are excluded for that reason; reading the newest released version for comparison is not an update.
 
 ## Private values and the network

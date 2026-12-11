@@ -314,7 +314,7 @@ func TestSettingsWriteAllowlistAndBody(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, settings := range []map[string]int{nil, {}, {"hostname": 1}, {"frequency": 550, "overclockEnabled": 1}, {"manualFanSpeed": 100}, {"Frequency": 550}} {
+	for _, settings := range []map[string]any{nil, {}, {"hostname": 1}, {"frequency": 550, "overclockEnabled": 1}, {"manualFanSpeed": 100}, {"Frequency": 550}} {
 		if err := c.Patch(context.Background(), settings); err == nil {
 			t.Errorf("unapproved write settings %v", settings)
 		}
@@ -322,7 +322,7 @@ func TestSettingsWriteAllowlistAndBody(t *testing.T) {
 	if requests.Load() != 0 {
 		t.Fatalf("requests=%d", requests.Load())
 	}
-	settings := map[string]int{"frequency": 550, "coreVoltage": 1150}
+	settings := map[string]any{"frequency": 550, "coreVoltage": 1150}
 	if err := c.Patch(context.Background(), settings); err != nil {
 		t.Fatal(err)
 	}

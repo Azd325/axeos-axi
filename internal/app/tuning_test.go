@@ -218,7 +218,7 @@ func TestTuningWriteFailuresStateWhetherTheRequestWasSent(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			host, calls := tuningMiner(t, nil, tc.answer)
 			code, out := execute(t, New(func(string) string { return host }), "tuning", "--frequency", "550", "--confirm")
-			if code != 1 || !strings.HasPrefix(out, "error:\n  "+tc.want+"help: \"Run `axeos-axi asic --host '"+host+"'` to show frequency_mhz and core_voltage_set_mv") || strings.Contains(out, "private-identifier") {
+			if code != 1 || !strings.HasPrefix(out, "error:\n  "+tc.want+"help: \"Run `axeos-axi asic --host '"+host+"'` to show frequency_mhz and core_voltage_set_mv") || !strings.Contains(out, "axeos-axi tuning --host '"+host+"' --frequency 525 --confirm` to set the previous values again") || strings.Contains(out, "private-identifier") {
 				t.Fatalf("code=%d\n%s", code, out)
 			}
 			if calls() != tuningReads+`,PATCH /api/system {"frequency":550}` {
