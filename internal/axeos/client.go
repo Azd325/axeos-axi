@@ -175,9 +175,11 @@ func (c *Client) GetText(ctx context.Context, endpoint string) (string, error) {
 }
 
 // The firmware answers HTTP 200 before it restarts (POST_restart in ESP-Miner main/http_server/http_server.c):
-// JSON from v2.13.0, plain text before, so the body is not read.
+// JSON from v2.13.0, plain text before, so the body is not read. pause and resume answer HTTP 200 as well.
 func (c *Client) Post(ctx context.Context, endpoint string) error {
-	if endpoint != "restart" {
+	switch endpoint {
+	case "restart", "pause", "resume":
+	default:
 		return errors.New("unsupported write endpoint")
 	}
 	return c.send(ctx, http.MethodPost, "/"+endpoint, nil, endpoint)
@@ -244,9 +246,26 @@ func (c *Client) send(ctx context.Context, method, path string, body []byte, sub
 	}
 	_ = resp.Body.Close()
 	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("the request was sent; miner returned HTTP %d for %s", resp.StatusCode, subject)
+		return &writeStatusError{code: resp.StatusCode, subject: subject, rootRedirect: resp.StatusCode == http.StatusFound && resp.Header.Get("Location") == "/"}
 	}
 	return nil
+}
+
+type writeStatusError struct {
+	code         int
+	subject      string
+	rootRedirect bool
+}
+
+func (e *writeStatusError) Error() string {
+	return fmt.Sprintf("the request was sent; miner returned HTTP %d for %s", e.code, e.subject)
+}
+
+// PathMissing reports whether a write got the answer of firmware that has no handler for its path: HTTP 404 from the
+// /api/* handler, or, in releases without that handler, 405 or the redirect to the captive portal.
+func PathMissing(err error) bool {
+	var status *writeStatusError
+	return errors.As(err, &status) && (status.code == http.StatusNotFound || status.code == http.StatusMethodNotAllowed || status.rootRedirect)
 }
 
 func (c *Client) read(ctx context.Context, endpoint string, data any) error {

@@ -31,7 +31,7 @@ pull request, then run this checklist from a clean checkout:
 
 - [ ] Keep live miner runs local-only. Run them by hand, confirm `CI` is empty,
       and do not retain or publish their output. Record which calls actually
-      ran. Send no write: `restart`, `tuning` and `pool` with `--confirm` are
+      ran. Send no write: `restart`, `tuning`, `pool`, `pause` and `resume` with `--confirm` are
       not part of a release check.
 
 - [ ] Create the signed SemVer tag on the checked `main` commit, verify its

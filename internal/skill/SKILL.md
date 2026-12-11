@@ -1,6 +1,6 @@
 ---
 name: axeos-axi
-description: Read an AxeOS or Bitaxe Bitcoin miner (health verdict, ASIC, statistics, firmware, shares, logs, discovery) and restart it, tune frequency and core voltage, or set its pools with confirmation, through the axeos-axi CLI. Use when an agent works with a miner on the local network.
+description: Read an AxeOS or Bitaxe Bitcoin miner (health verdict, ASIC, statistics, firmware, shares, logs, discovery) and restart it, pause and resume mining, tune frequency and core voltage, or set its pools with confirmation, through the axeos-axi CLI. Use when an agent works with a miner on the local network.
 ---
 
 # axeos-axi
@@ -12,7 +12,7 @@ It prints compact TOON on stdout; `--json` on any command prints the same result
 
 The single-miner home view offers four next commands: `health` and `info` with the selected host, `discover`, and `--help`. `--fields` omits these hints. All commands, including writes and `skill install`, remain in `--help`.
 
-- Name the miner with `--host <address>` or `AXEOS_HOST`. With neither, a command uses the saved host, and its result then prints `saved_host` with the address. A command takes one miner, except that the home view, `info`, `asic` (without `--chips`), `stats` (without `--samples` and `--columns`) and `firmware` accept `--host` more than once to read several miners, and `restart`, `tuning` and `pool` accept it to change several miners.
+- Name the miner with `--host <address>` or `AXEOS_HOST`. With neither, a command uses the saved host, and its result then prints `saved_host` with the address. A command takes one miner, except that the home view, `info`, `asic` (without `--chips`), `stats` (without `--samples` and `--columns`) and `firmware` accept `--host` more than once to read several miners, and `restart`, `tuning`, `pool`, `pause` and `resume` accept it to change several miners.
 - Several miners print `count`, `failed` and a table with one row per miner in the order of the flags: `host`, two key values and `error`. The default data columns are home: `hashrate,temperature`; info: `firmware,uptime_s`; asic: `frequency_actual_mhz,core_voltage_actual_mv`; stats: `sample_count,hashrate_ghs`; firmware: `version,sha256`. `--fields` selects every field of the full single-miner view or exact API field names; a default table prints one hint to request more fields. A default `stats` table adds a `state` column when a miner reports a state. JSON uses the same default columns. A miner that fails keeps its row with `error` set to `miner_read_failed`, `not_supported` or `invalid_statistics` and `null` values, and the other rows still print. Exit code `1` when any miner failed. The same host twice, or several hosts on `scoreboard`, `logs`, `watch` or `health`, is a usage error that sends no request.
 - `axeos-axi discover` finds miners on the local network and needs no host.
 - `host save <address>` saves one default host in a file in the user configuration directory. It sends one `info` request and writes only when an AxeOS miner answers. `host show` prints the saved host and the path, and `host forget` removes the file. No other command writes the file. Run `host save` and `host forget` only when the owner asks for it; `--host` needs no file.
@@ -29,17 +29,18 @@ The single-miner home view offers four next commands: `health` and `info` with t
 
 ## Writes need `--confirm`
 
-- `restart`, `tuning` and `pool` change the miner.
+- `restart`, `tuning`, `pool`, `pause` and `resume` change the miner.
+- `pause` stops the ASIC from hashing, and `resume` starts it again. The miner keeps the paused state in memory only, so a restart also resumes mining; `info` reports it as `miningPaused`. Firmware older than v2.14.0 answers `not_supported`.
 - Without `--confirm` each one sends no write request. It prints the present value, the new value and the command that performs the change.
 - With `--confirm` each one sends exactly one request for each miner.
 - Show the preview to the owner before you run the command with `--confirm`.
 - `tuning` accepts only the frequency and core voltage values that the miner lists. The word `default` in place of a value is the default that the miner reports, and the preview prints its number.
-- `restart`, `tuning` and `pool` with `--host` more than once change several miners. Name each miner; no flag takes the hosts from `discover`.
+- `restart`, `tuning`, `pool`, `pause` and `resume` with `--host` more than once change several miners. Name each miner; no flag takes the hosts from `discover`.
 - `tuning` takes one value for all named miners; `default` is for each miner its own default. When the list of one miner lacks the value, no miner is changed, and the row of that miner has `value_not_allowed` and, in `allowed`, its list.
 - Such a call first reads `info` of each miner, and `tuning` also reads `asic`. Without `--confirm` it prints one row per miner with the present value, the new value and `changes`, and it sends no write request.
 - With `--confirm`, when a miner fails that check, no write request goes to any miner. Else the miners get the request one after the other, and the first failed write stops the call.
 - Each row has a `result`: `changed`, `failed` or `not_attempted`. Exit code `0` only when each result is `changed`.
-- The tool does not set a changed miner back by itself. For `pool` and `tuning`, the column `restore` has the command that sets the previous values of that one miner again. A restart has no reverse.
+- The tool does not set a changed miner back by itself. For `pool`, `tuning`, `pause` and `resume`, the column `restore` has the command that sets the previous values of that one miner again; the preview of `pause` and `resume` has this column too. A restart has no reverse.
 - Firmware v2.15.3 reports the pool values from before a write on the next read, and the stored values are the new ones; a successful `pool` result and a several-miner result with a changed miner say so in `note`, a `pool_unconfirmed` result says so in `help`, and `pool_failed` and `pool_not_sent` do not say so because no write was stored. A second `pool` call directly after the first reads those old values, so its preview and its restore command can show the value from before the first write, and it sends the old complete record, so it sets the first change back. The restore command that the first call printed is the correct one.
 
 ## Private values
@@ -57,14 +58,14 @@ The single-miner home view offers four next commands: `health` and `info` with t
 <!-- axeos-axi-help:begin -->
 command: home
 description: Live mining health
-commands: "info, asic, stats, firmware, scoreboard, wifi-scan, logs, health, discover, watch, restart, tuning, pool, host, skill, setup, session; axeos-axi <command> --help; discover finds miners without --host; restart, tuning and pool change the miner and send no write request without --confirm; host save stores a default host in one file, and no other command writes that file; skill install writes the agent skill file and needs no host; setup install writes the opt-in session hook of an agent"
+commands: "info, asic, stats, firmware, scoreboard, wifi-scan, logs, health, discover, watch, restart, tuning, pool, pause, resume, host, skill, setup, session; axeos-axi <command> --help; discover finds miners without --host; restart, tuning, pool, pause and resume change the miner and send no write request without --confirm; host save stores a default host in one file, and no other command writes that file; skill install writes the agent skill file and needs no host; setup install writes the opt-in session hook of an agent"
 flags:
   host: "--host <address>; without it AXEOS_HOST, then the saved host (axeos-axi host --help), and the result then prints saved_host; one of the three is required; HTTP unless a scheme is supplied; repeat --host to read several miners in one call (see several_miners); AXEOS_HOST and the saved host name one miner"
   fields: "--fields <name,...>; default compact view; replaces data fields; accepts view fields and exact API field names; fields the firmware sends only on a condition print null when absent"
   json: "--json; prints the result as one JSON document with the same fields, values and help lines; errors as one JSON object with code, message and help; the exit code is unchanged"
   help: "--help; no network request"
   version: "-v, -V, --version; bare version, or with --json one object {\"version\":\"...\"}; no network request"
-several_miners: "with --host given more than once: prints count, failed and miners, a table with one row per miner in the order of the flags; the default columns are host, two key values and error; --fields replaces the data columns; a value the miner does not send is null; a miner that fails has its row with the error code (miner_read_failed, not_supported, invalid_statistics) in error and null in the value columns, and the other miners still print; exit code 1 when any miner failed, 2 for a usage error; the miners are read at the same time, each with the timeout below, and each gets the requests of a single-host call; the same host twice is a usage error and no request is sent; accepted by the home view, info, asic without --chips, stats without --samples and --columns, and firmware; scoreboard, wifi-scan, logs, watch and health take one miner; restart, tuning and pool accept several miners with the rules of a write (axeos-axi restart --help, axeos-axi tuning --help, axeos-axi pool --help); default columns: host,hashrate,temperature,error"
+several_miners: "with --host given more than once: prints count, failed and miners, a table with one row per miner in the order of the flags; the default columns are host, two key values and error; --fields replaces the data columns; a value the miner does not send is null; a miner that fails has its row with the error code (miner_read_failed, not_supported, invalid_statistics) in error and null in the value columns, and the other miners still print; exit code 1 when any miner failed, 2 for a usage error; the miners are read at the same time, each with the timeout below, and each gets the requests of a single-host call; the same host twice is a usage error and no request is sent; accepted by the home view, info, asic without --chips, stats without --samples and --columns, and firmware; scoreboard, wifi-scan, logs, watch and health take one miner; restart, tuning, pool, pause and resume accept several miners with the rules of a write (axeos-axi restart --help, axeos-axi tuning --help, axeos-axi pool --help, axeos-axi pause --help, axeos-axi resume --help); default columns: host,hashrate,temperature,error"
 timeout_s: 4
 view_fields: "hostname,model,firmware,hashrate,temperature,power_w,efficiency,fan,pool,pool_connection,pool_fallback,shares,best_difficulty,uptime_s,overheat,paused"
 conditional_fields: "power_fault,hardware_fault,blockHeight,scriptsig,networkDifficulty,coinbaseValueTotalSatoshis,coinbaseValueUserSatoshis,blockSignals,coinbaseOutputs,hashrateMonitor,mdnsHostname"

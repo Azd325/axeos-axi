@@ -34,10 +34,15 @@ const (
 	hostFlagHelp          = hostOrderHelp + "; one miner; HTTP unless a scheme is supplied"
 	writeHostsFlagHelp    = hostOrderHelp + "; HTTP unless a scheme is supplied; repeat --host to change several miners in one call (see several_miners); AXEOS_HOST and the saved host name one miner"
 	hostsFlagHelp         = hostOrderHelp + "; HTTP unless a scheme is supplied; repeat --host to read several miners in one call (see several_miners); AXEOS_HOST and the saved host name one miner"
-	severalHelp           = "with --host given more than once: prints count, failed and miners, a table with one row per miner in the order of the flags; the default columns are host, two key values and error; --fields replaces the data columns; a value the miner does not send is null; a miner that fails has its row with the error code (miner_read_failed, not_supported, invalid_statistics) in error and null in the value columns, and the other miners still print; exit code 1 when any miner failed, 2 for a usage error; the miners are read at the same time, each with the timeout below, and each gets the requests of a single-host call; the same host twice is a usage error and no request is sent; accepted by the home view, info, asic without --chips, stats without --samples and --columns, and firmware; scoreboard, wifi-scan, logs, watch and health take one miner; restart, tuning and pool accept several miners with the rules of a write (axeos-axi restart --help, axeos-axi tuning --help, axeos-axi pool --help)"
+	severalHelp           = "with --host given more than once: prints count, failed and miners, a table with one row per miner in the order of the flags; the default columns are host, two key values and error; --fields replaces the data columns; a value the miner does not send is null; a miner that fails has its row with the error code (miner_read_failed, not_supported, invalid_statistics) in error and null in the value columns, and the other miners still print; exit code 1 when any miner failed, 2 for a usage error; the miners are read at the same time, each with the timeout below, and each gets the requests of a single-host call; the same host twice is a usage error and no request is sent; accepted by the home view, info, asic without --chips, stats without --samples and --columns, and firmware; scoreboard, wifi-scan, logs, watch and health take one miner; restart, tuning, pool, pause and resume accept several miners with the rules of a write (axeos-axi restart --help, axeos-axi tuning --help, axeos-axi pool --help, axeos-axi pause --help, axeos-axi resume --help)"
 )
 
-var commandNames = []string{"info", "asic", "stats", "firmware", "scoreboard", "wifi-scan", "logs", "health", "discover", "watch", "restart", "tuning", "pool", "host", "skill", "setup", "session"}
+var commandNames = []string{"info", "asic", "stats", "firmware", "scoreboard", "wifi-scan", "logs", "health", "discover", "watch", "restart", "tuning", "pool", "pause", "resume", "host", "skill", "setup", "session"}
+
+func isWrite(command string) bool {
+	_, isMining := miningCommand(command)
+	return isMining || command == "restart" || command == "tuning" || command == "pool"
+}
 
 func commands() string { return strings.Join(commandNames, ", ") }
 
@@ -63,7 +68,7 @@ func validFlags(command string) string {
 		return "--host, " + universalFlags
 	case "wifi-scan":
 		return "--host, --fields, --experimental, " + universalFlags
-	case "restart":
+	case "restart", "pause", "resume":
 		return "--host, --confirm, " + universalFlags
 	case "firmware":
 		return "--host, --fields, --check-release, " + universalFlags
@@ -473,9 +478,9 @@ func parse(args []string) (options, error) {
 	if opts.command == "logs" && fieldsSet {
 		return opts, errors.New("unknown flag --fields for `logs`; it prints whole log lines")
 	}
-	writes := opts.command == "restart" || opts.command == "tuning" || opts.command == "pool"
+	writes := isWrite(opts.command)
 	if !writes && opts.confirm {
-		return opts, errors.New("unknown flag --confirm; it is a flag of `restart`, `tuning` and `pool` only")
+		return opts, errors.New("unknown flag --confirm; it is a flag of `restart`, `tuning`, `pool`, `pause` and `resume` only")
 	}
 	if (writes || opts.command == "health") && fieldsSet {
 		return opts, errors.New("unknown flag --fields for `" + opts.command + "`; it prints a fixed result")
@@ -683,7 +688,7 @@ func (a *App) Run(ctx context.Context, args []string, stdout io.Writer) int {
 		clients[i] = client
 	}
 	if len(clients) > 1 {
-		if opts.command == "restart" || opts.command == "tuning" || opts.command == "pool" {
+		if isWrite(opts.command) {
 			return writeMiners(ctx, clients, opts, stdout)
 		}
 		return readMiners(ctx, clients, opts, stdout)
@@ -713,6 +718,9 @@ func (a *App) Run(ctx context.Context, args []string, stdout io.Writer) int {
 	}
 	if opts.command == "restart" {
 		return restart(ctx, client, opts, stdout)
+	}
+	if m, ok := miningCommand(opts.command); ok {
+		return mining(ctx, client, m, opts, stdout)
 	}
 	if opts.command == "tuning" {
 		return tuning(ctx, client, opts, stdout)
@@ -798,6 +806,9 @@ func help(command string) output.Object {
 	if command == "restart" {
 		return restartHelp()
 	}
+	if m, ok := miningCommand(command); ok {
+		return miningHelp(m)
+	}
 	if command == "tuning" {
 		return tuningHelp()
 	}
@@ -817,7 +828,7 @@ func help(command string) output.Object {
 	prefix := strings.TrimSpace("axeos-axi " + command)
 	fields := output.Object{{Name: "command", Value: label}, {Name: "description", Value: descriptions[label]}}
 	if command == "" {
-		fields = append(fields, output.Field{Name: "commands", Value: commands() + "; axeos-axi <command> --help; discover finds miners without --host; restart, tuning and pool change the miner and send no write request without --confirm; host save stores a default host in one file, and no other command writes that file; skill install writes the agent skill file and needs no host; setup install writes the opt-in session hook of an agent"})
+		fields = append(fields, output.Field{Name: "commands", Value: commands() + "; axeos-axi <command> --help; discover finds miners without --host; restart, tuning, pool, pause and resume change the miner and send no write request without --confirm; host save stores a default host in one file, and no other command writes that file; skill install writes the agent skill file and needs no host; setup install writes the opt-in session hook of an agent"})
 	}
 	flags := output.Object{
 		{Name: "flags", Value: output.Object{
