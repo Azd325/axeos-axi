@@ -187,12 +187,14 @@ func (c *Client) Post(ctx context.Context, endpoint string) error {
 
 // The firmware writes only the keys of the body and answers HTTP 200 with an empty body
 // (PATCH_update_settings in ESP-Miner main/http_server/http_server.c).
-func (c *Client) Patch(ctx context.Context, settings map[string]int) error {
+func (c *Client) Patch(ctx context.Context, settings map[string]any) error {
 	if len(settings) == 0 {
 		return errors.New("unsupported write setting")
 	}
 	for name := range settings {
-		if name != "frequency" && name != "coreVoltage" {
+		switch name {
+		case "frequency", "coreVoltage", "autofanspeed", "temptarget", "minFanSpeed":
+		default:
 			return errors.New("unsupported write setting")
 		}
 	}

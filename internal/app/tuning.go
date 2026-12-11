@@ -80,7 +80,7 @@ type tuningChange struct {
 }
 
 type tuningPlan struct {
-	settings map[string]int
+	settings map[string]any
 	changes  []tuningChange
 }
 
@@ -107,7 +107,7 @@ func planTuning(ctx context.Context, client *axeos.Client, opts options, host st
 	if err != nil {
 		return nil, optionalViewFailure(err, "the list of allowed tuning values", host)
 	}
-	plan := &tuningPlan{settings: map[string]int{}}
+	plan := &tuningPlan{settings: map[string]any{}}
 	for _, s := range tuningSettings {
 		value, named := opts.tuning[s.flag]
 		if !named {

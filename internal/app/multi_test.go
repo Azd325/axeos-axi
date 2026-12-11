@@ -285,7 +285,7 @@ func TestSeveralHostsOnOtherCommandsAreRefused(t *testing.T) {
 		{"scoreboard"}, {"stats", "--samples", "2"}, {"stats", "--columns", "power"}, {"logs"}, {"logs", "--lines", "3"}, {"health"},
 	} {
 		code, out := execute(t, a, append(slices.Clone(command), hostArgs(first, second)...)...)
-		if code != 2 || !strings.Contains(out, "code: usage") || !strings.Contains(out, "several miners are accepted by the home view, `info`, `asic` (without `--chips`), `stats`, `firmware`, `restart`, `tuning`, `pool`, `pause` and `resume`") {
+		if code != 2 || !strings.Contains(out, "code: usage") || !strings.Contains(out, "several miners are accepted by the home view, `info`, `asic` (without `--chips`), `stats`, `firmware`, `restart`, `tuning`, `fan`, `pool`, `pause` and `resume`") {
 			t.Errorf("command=%v code=%d out=%s", command, code, out)
 		}
 	}

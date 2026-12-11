@@ -3,7 +3,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/Azd325/axeos-axi/ci.yml?branch=main)](https://github.com/Azd325/axeos-axi/actions/workflows/ci.yml) [![Latest release](https://img.shields.io/github/v/release/Azd325/axeos-axi)](https://github.com/Azd325/axeos-axi/releases) [![License](https://img.shields.io/badge/license-MIT-green)](LICENSE) [![Go version](https://img.shields.io/github/go-mod/go-version/Azd325/axeos-axi)](go.mod) [![Go Reference](https://pkg.go.dev/badge/github.com/Azd325/axeos-axi.svg)](https://pkg.go.dev/github.com/Azd325/axeos-axi)
 
 An agent-ergonomic Go CLI for AxeOS Bitcoin miners, including Bitaxe.
-It reads a miner and has five commands that change it: `restart`, `tuning`, `pool`, `pause` and `resume`.
+It reads a miner and has six commands that change it: `restart`, `tuning`, `fan`, `pool`, `pause` and `resume`.
 One more command, `host`, saves a default host in one file on this computer.
 This is an independent tool, not affiliated with the Bitaxe project.
 The [vision](VISION.md) records the agreed interface and the rules for accepting a change.
@@ -73,7 +73,7 @@ The read commands send only GET requests to `/api/system/info`, `/api/system/asi
 first, to find the private values to replace. Five commands change the miner, each only
 with `--confirm`: `restart`, `pause` and `resume` each send one POST request to
 `/api/system/restart`, `/api/system/pause` or `/api/system/resume`, and `tuning` and
-`pool` each send one PATCH request to `/api/system`. With several miners, each of the five
+`fan` and `pool` each send one PATCH request to `/api/system`. With several miners, each of the six
 sends that request one time for each miner.
 
 | Command | Default view |
@@ -92,6 +92,7 @@ sends that request one time for each miner.
 | `discover` | One row per miner found on the local network: address for `--host`, mDNS hostname, family and firmware |
 | `restart` | Without `--confirm`: the host, the request, the effect and the command that performs the restart; no request is sent. With `--confirm`: the result of the one restart request. With `--host` more than once: one row per miner |
 | `tuning` | Without `--confirm`: the host, the request and its body, the present and the new value of each named setting, the effect and the command that performs the change; no write request is sent. With `--confirm`: the result of the one write request. With `--host` more than once: one row per miner |
+| `fan` | Without `--confirm`: the host, the request and its body, the present and the new value of each named setting, the effect, the command that performs the change and the command that sets the previous values again; no write request is sent. With `--confirm`: the result of the one write request. With `--host` more than once: one row per miner |
 | `pool` | Without `--confirm`: the host, the request and its body, the present and the new value of each named setting, the effect and the command that performs the change; no write request is sent. With `--confirm`: the result of the one write request. A pool user prints only with `--show-user`. With `--host` more than once: one row per miner |
 | `pause`, `resume` | Without `--confirm`: the host, the request, the present and the new value of the paused state, the effect, the command that performs the change and the command that reverses it; no write request is sent. With `--confirm`: the result of the one write request. With `--host` more than once: one row per miner |
 | `host` | `host save <address>`: the saved host and the path of its file. `host show`: the saved host and the path. `host forget`: whether the command removed the file. `host` alone is a usage error with exit code 2 |
@@ -148,7 +149,7 @@ No other command and no flag writes or removes the file. It stores one host; a l
 A file that cannot be read, or that does not hold one address in the form `host save` writes, is the error `saved_host_invalid` with exit code 1.
 The error names the path and `host forget`; the tool reads no host from such a file. `--host` and `AXEOS_HOST` still work, and `host save` replaces the file.
 
-`restart`, `tuning`, `pool`, `pause` and `resume` work with the saved host as they do with `--host`: the preview and the result of a confirmed write print `saved_host` and `host` with the address of the miner, and the `execute` command of the preview names it with `--host`.
+`restart`, `tuning`, `fan`, `pool`, `pause` and `resume` work with the saved host as they do with `--host`: the preview and the result of a confirmed write print `saved_host` and `host` with the address of the miner, and the `execute` command of the preview names it with `--host`.
 
 ## Agent integrations
 
@@ -312,6 +313,47 @@ Each other outcome is an error with exit code 1 that states whether the request 
 Firmware v2.14.0 and newer has both paths. On older firmware the command answers
 `not_supported`: the preview finds no `miningPaused` in `info`, and a confirmed request gets
 HTTP 404, 405 or the redirect to the captive portal, which changes nothing.
+
+## Fan
+
+`fan` changes the miner: it sets the automatic fan mode, the temperature target, the minimum fan speed
+or a combination. It takes the miner from `--host`, `AXEOS_HOST` or the saved host. With `--host` more
+than once it changes several miners (see [Writes to several miners](#writes-to-several-miners)).
+
+```sh
+bin/axeos-axi fan --host 192.0.2.10 --auto
+bin/axeos-axi fan --host 192.0.2.10 --auto --confirm
+bin/axeos-axi fan --host 192.0.2.10 --target 60 --min-speed 30
+```
+
+| Flag | Setting | Accepted values |
+| --- | --- | --- |
+| `--auto` | automatic fan mode | none |
+| `--target <C>` | temperature target of automatic mode | 35 to 66 |
+| `--min-speed <percent>` | lowest speed of automatic mode | 0 to 99 |
+
+The miner reports no list of these values, so the ranges are those of the firmware settings table. A
+value outside its range is a usage error, and no request is sent.
+
+After an overheat (ASIC above 75 °C or voltage regulator above 105 °C), the firmware leaves the fan in
+manual mode at 100 %. `--auto` sets automatic mode again. While the miner is overheated, paused or
+without a pool, the firmware holds its own fan speed.
+
+Without `--confirm`, the command sends one `GET /api/system/info` and no write request. It prints
+`sent: false`, the host, the request and its `body`, one row in `settings` for each named setting with
+`present`, `new` and `changes`, the effect, as `execute` the command line that performs the change, and
+as `restore` the command line that sets the previous values again.
+
+No flag selects manual mode, so `--auto` on a miner in manual mode cannot be reversed by this tool.
+`notes` then says so and gives the manual speed before the write; the browser UI can set it again.
+`restore` holds only the other named settings, or `null` when none is named. Without `--auto`, a
+miner in manual mode gets a note that the target and the minimum speed apply only in automatic mode.
+
+With `--confirm` it reads the present values again and sends exactly one `PATCH /api/system` that
+carries only the named keys (`autofanspeed`, `temptarget`, `minFanSpeed`). A miner that reports no
+present value for a named setting is refused with `present_value_unknown`. A present value outside the
+range of its flag is refused with `not_reversible`. A failed write is `fan_not_sent`,
+`fan_unconfirmed` or `fan_failed`.
 
 ## Tuning
 
@@ -481,7 +523,7 @@ Each default table with an answering miner adds one hint: the command with the `
 
 ## Writes to several miners
 
-`restart`, `tuning`, `pool`, `pause` and `resume` change several miners in one call when `--host` is repeated:
+`restart`, `tuning`, `fan`, `pool`, `pause` and `resume` change several miners in one call when `--host` is repeated:
 
 ```sh
 bin/axeos-axi pool --host 192.0.2.10 --host 192.0.2.11 --fallback-port 3334
@@ -489,6 +531,7 @@ bin/axeos-axi pool --host 192.0.2.10 --host 192.0.2.11 --fallback-port 3334 --co
 bin/axeos-axi restart --host 192.0.2.10 --host 192.0.2.11
 bin/axeos-axi pause --host 192.0.2.10 --host 192.0.2.11
 bin/axeos-axi tuning --host 192.0.2.10 --host 192.0.2.11 --frequency 525
+bin/axeos-axi fan --host 192.0.2.10 --host 192.0.2.11 --auto
 bin/axeos-axi tuning --host 192.0.2.10 --host 192.0.2.11 --frequency default --core-voltage default
 ```
 
@@ -497,7 +540,7 @@ The same host twice is a usage error with exit code 2, and no request is sent. T
 A call with one `--host` prints exactly what it printed before and sends the same requests.
 
 Each call starts with the check: one GET request to `/api/system/info` for each miner, all at the same time. `tuning` also sends one GET request to `/api/system/asic` for each miner.
-A miner fails the check when the read fails (`miner_read_failed`) or when `pool`, `tuning`, `pause` or `resume` refuses the write for that miner as a call with one miner does (`pause` and `resume`: `not_supported`; `pool`: `not_supported`, `same_slot`, `no_pool_in_slot`, `present_value_unknown`, `not_reversible`; `tuning`: `not_supported`, `no_allowed_values`, `no_default_value`, `value_not_allowed`, `present_value_unknown`, `not_reversible`).
+A miner fails the check when the read fails (`miner_read_failed`) or when `pool`, `tuning`, `fan`, `pause` or `resume` refuses the write for that miner as a call with one miner does (`pause` and `resume`: `not_supported`; `pool`: `not_supported`, `same_slot`, `no_pool_in_slot`, `present_value_unknown`, `not_reversible`; `tuning`: `not_supported`, `no_allowed_values`, `no_default_value`, `value_not_allowed`, `present_value_unknown`, `not_reversible`).
 
 `tuning` takes one value for all named miners, and the list of each miner must have it. No call gives a value for each miner.
 When the list of one miner lacks the value, no miner is changed: the row of that miner has `value_not_allowed` in `error`, and the table gets the column `allowed` with the list of that miner for the refused setting, such as `frequency_mhz: 400, 490, 525`.
@@ -510,20 +553,21 @@ Without `--confirm` the command sends no write request. It prints `sent: false`,
 | --- | --- | --- |
 | `restart` | `host`, `uptime_s`, `changes`, `error` | `host`, `uptime_s`, `result`, `error` |
 | `pause`, `resume` | `host`, `mining_paused_present`, `mining_paused_new`, `changes`, `restore`, `error` | `host`, the same values, `result`, `restore`, `error` |
+| `fan` | `host`, the present and the new value of each named setting (`temperature_target_c_present`, `temperature_target_c_new`, `fan_min_pct_present`, `fan_min_pct_new`; with `--auto` also `fan_mode_present`, `fan_mode_new` and `fan_manual_pct_present`), `changes`, `restore`, `error` | `host`, the same values, `result`, `restore`, `error` |
 | `pool` | `host`, the present and the new value of each named setting (such as `fallback_port_present` and `fallback_port_new`), `changes`, `error` | `host`, the same values, `result`, `restore`, `error` |
 | `tuning` | `host`, the present and the new value of each named setting (`frequency_mhz_present`, `frequency_mhz_new`, `core_voltage_set_mv_present`, `core_voltage_set_mv_new`), `changes`, `error` | `host`, the same values, `result`, `restore`, `error` |
 
 A miner that fails the check keeps its row: `error` has the error code and the value columns are `null`.
 The exit code of such a preview is 1. A help line names the command that prints the error message of that miner, up to three lines.
-The `body` of a `pool` or `tuning` request is not printed for several miners; a call with one `--host` prints it.
+The `body` of a `pool`, `tuning` or `fan` request is not printed for several miners; a call with one `--host` prints it.
 
 With `--confirm` the command writes only when each miner passes the check:
 
 1. When a miner fails the check, no write request goes to any miner. Each row has the result `not_attempted`, and the row of the failed miner has the error code.
 2. When each miner passes, the miners get the write request one after the other, in the order of the flags: one request for each miner.
-3. The first failed write stops the call. That row has the result `failed` and the error code (`restart_not_sent`, `restart_unconfirmed` or `restart_failed`, and the same three codes with `pool_`, `tuning_`, `pause_` or `resume_`; a `pause` or `resume` on firmware without the path has `not_supported`). Each later row is `not_attempted`. The `result` line has the error message.
+3. The first failed write stops the call. That row has the result `failed` and the error code (`restart_not_sent`, `restart_unconfirmed` or `restart_failed`, and the same three codes with `pool_`, `tuning_`, `fan_`, `pause_` or `resume_`; a `pause` or `resume` on firmware without the path has `not_supported`). Each later row is `not_attempted`. The `result` line has the error message.
 
-The command does not set a changed miner back by itself. For `pool`, `tuning`, `pause` and `resume`, the column `restore` has the complete command line that sets the previous values of that one miner again.
+The command does not set a changed miner back by itself. For `pool`, `tuning`, `fan`, `pause` and `resume`, the column `restore` has the complete command line that sets the previous values of that one miner again.
 It is printed for each `changed` miner and for a `failed` miner that got the request; the preview of `pause` and `resume` also prints it for each miner that passes the check. A pool user is in it only with `--show-user`, and a confirmed change of a user needs `--show-user`, as with one miner.
 A restart has no command that reverses it, and the result says so.
 
@@ -540,7 +584,7 @@ listed in command help or exact top-level JSON field names from the
 `firmware` accepts its checksum-response fields;
 `scoreboard` and `wifi-scan` accept only the view names in their help, as row columns;
 `discover` accepts only the view names in its help;
-`logs`, `health`, `restart`, `tuning`, `pool`, `pause` and `resume` do not take `--fields`; `stats` does not combine `--fields` with `--samples` or `--columns`.
+`logs`, `health`, `restart`, `tuning`, `fan`, `pool`, `pause` and `resume` do not take `--fields`; `stats` does not combine `--fields` with `--samples` or `--columns`.
 For `info`, `asic`, `watch` and the home view, firmware v2.15.3 sends some fields only on a condition,
 for example `power_fault` during a fault. `--help` lists them as `conditional_fields`.
 With `--fields`, such a name that the miner omits prints `null`.

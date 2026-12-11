@@ -34,14 +34,14 @@ const (
 	hostFlagHelp          = hostOrderHelp + "; one miner; HTTP unless a scheme is supplied"
 	writeHostsFlagHelp    = hostOrderHelp + "; HTTP unless a scheme is supplied; repeat --host to change several miners in one call (see several_miners); AXEOS_HOST and the saved host name one miner"
 	hostsFlagHelp         = hostOrderHelp + "; HTTP unless a scheme is supplied; repeat --host to read several miners in one call (see several_miners); AXEOS_HOST and the saved host name one miner"
-	severalHelp           = "with --host given more than once: prints count, failed and miners, a table with one row per miner in the order of the flags; the default columns are host, two key values and error; --fields replaces the data columns; a value the miner does not send is null; a miner that fails has its row with the error code (miner_read_failed, not_supported, invalid_statistics) in error and null in the value columns, and the other miners still print; exit code 1 when any miner failed, 2 for a usage error; the miners are read at the same time, each with the timeout below, and each gets the requests of a single-host call; the same host twice is a usage error and no request is sent; accepted by the home view, info, asic without --chips, stats without --samples and --columns, and firmware; scoreboard, wifi-scan, logs, watch and health take one miner; restart, tuning, pool, pause and resume accept several miners with the rules of a write (axeos-axi restart --help, axeos-axi tuning --help, axeos-axi pool --help, axeos-axi pause --help, axeos-axi resume --help)"
+	severalHelp           = "with --host given more than once: prints count, failed and miners, a table with one row per miner in the order of the flags; the default columns are host, two key values and error; --fields replaces the data columns; a value the miner does not send is null; a miner that fails has its row with the error code (miner_read_failed, not_supported, invalid_statistics) in error and null in the value columns, and the other miners still print; exit code 1 when any miner failed, 2 for a usage error; the miners are read at the same time, each with the timeout below, and each gets the requests of a single-host call; the same host twice is a usage error and no request is sent; accepted by the home view, info, asic without --chips, stats without --samples and --columns, and firmware; scoreboard, wifi-scan, logs, watch and health take one miner; restart, tuning, fan, pool, pause and resume accept several miners with the rules of a write (axeos-axi restart --help, axeos-axi tuning --help, axeos-axi fan --help, axeos-axi pool --help, axeos-axi pause --help, axeos-axi resume --help)"
 )
 
-var commandNames = []string{"info", "asic", "stats", "firmware", "scoreboard", "wifi-scan", "logs", "health", "discover", "watch", "restart", "tuning", "pool", "pause", "resume", "host", "skill", "setup", "session"}
+var commandNames = []string{"info", "asic", "stats", "firmware", "scoreboard", "wifi-scan", "logs", "health", "discover", "watch", "restart", "tuning", "fan", "pool", "pause", "resume", "host", "skill", "setup", "session"}
 
 func isWrite(command string) bool {
 	_, isMining := miningCommand(command)
-	return isMining || command == "restart" || command == "tuning" || command == "pool"
+	return isMining || command == "restart" || command == "tuning" || command == "fan" || command == "pool"
 }
 
 func commands() string { return strings.Join(commandNames, ", ") }
@@ -76,6 +76,8 @@ func validFlags(command string) string {
 		return "--host, --fields, --chips, " + universalFlags
 	case "tuning":
 		return "--host, --frequency, --core-voltage, --confirm, " + universalFlags
+	case "fan":
+		return "--host, --auto, --target, --min-speed, --confirm, " + universalFlags
 	case "pool":
 		return "--host, --url, --port, --user, --fallback-url, --fallback-port, --fallback-user, --show-user, --confirm, " + universalFlags
 	}
@@ -115,6 +117,8 @@ type options struct {
 	columns                []string
 	fields                 []string
 	tuning                 map[string]int
+	fan                    map[string]int
+	auto                   bool
 	pool                   map[string]any
 	help, version, confirm bool
 	showUser, showPrivate  bool
@@ -127,7 +131,7 @@ type options struct {
 // The command may follow its flags, so parsing continues after the first error
 // to report the valid flags of the right command.
 func parse(args []string) (options, error) {
-	opts := options{timeout: defaultDiscoverTimeout, tuning: map[string]int{}, pool: map[string]any{}}
+	opts := options{timeout: defaultDiscoverTimeout, tuning: map[string]int{}, fan: map[string]int{}, pool: map[string]any{}}
 	var first error
 	fail := func(format string, a ...any) {
 		if first == nil {
@@ -136,17 +140,21 @@ func parse(args []string) (options, error) {
 	}
 	hostSet, timeoutSet, fieldsSet, linesSet, followSet, pathSet, samplesSet, columnsSet, agentSet, forSet, intervalSet := false, false, false, false, false, false, false, false, false, false, false
 	var seen []string
-	var tuningFlags, poolFlags []string
+	var tuningFlags, fanFlags, poolFlags []string
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		flag, value, assigned := strings.Cut(arg, "=")
 		switch flag {
-		case "--host", "--fields", "--timeout", "--lines", "--follow", "--for", "--interval", "--samples", "--columns", "--frequency", "--core-voltage", "--url", "--port", "--user", "--fallback-url", "--fallback-port", "--fallback-user", "--path", "--agent":
-			if slices.Contains(tuningFlags, flag) || slices.Contains(poolFlags, flag) {
+		case "--host", "--fields", "--timeout", "--lines", "--follow", "--for", "--interval", "--samples", "--columns", "--frequency", "--core-voltage", "--target", "--min-speed", "--url", "--port", "--user", "--fallback-url", "--fallback-port", "--fallback-user", "--path", "--agent":
+			if slices.Contains(tuningFlags, flag) || slices.Contains(fanFlags, flag) || slices.Contains(poolFlags, flag) {
 				fail("%s was given more than once", flag)
 			}
 			if isTuningFlag(flag) {
 				tuningFlags = append(tuningFlags, flag)
+			}
+			fanValue, isFanFlag := fanSettingFor(flag)
+			if isFanFlag {
+				fanFlags = append(fanFlags, flag)
 			}
 			poolField, isPoolFlag := poolFlagField(flag)
 			if isPoolFlag {
@@ -198,6 +206,15 @@ func parse(args []string) (options, error) {
 					continue
 				}
 				opts.pool[flag] = parsed
+				continue
+			}
+			if isFanFlag {
+				number, err := strconv.Atoi(value)
+				if err != nil || !fanValue.accepts(number) {
+					fail("%s requires %s", flag, fanValue.rule())
+					continue
+				}
+				opts.fan[flag] = number
 				continue
 			}
 			switch flag {
@@ -292,7 +309,7 @@ func parse(args []string) (options, error) {
 					opts.fields[j] = field
 				}
 			}
-		case "--help", "-v", "-V", "--version", "--json", "--confirm", "--show-user", "--show-private", "--check-release", "--experimental", "--chips":
+		case "--help", "-v", "-V", "--version", "--json", "--confirm", "--show-user", "--show-private", "--check-release", "--experimental", "--chips", "--auto":
 			if assigned {
 				opts.json = opts.json || flag == "--json"
 				fail("%s does not accept a value", flag)
@@ -318,6 +335,8 @@ func parse(args []string) (options, error) {
 				opts.experimental = true
 			case "--chips":
 				opts.chips = true
+			case "--auto":
+				opts.auto = true
 			default:
 				opts.version = true
 			}
@@ -480,10 +499,20 @@ func parse(args []string) (options, error) {
 	}
 	writes := isWrite(opts.command)
 	if !writes && opts.confirm {
-		return opts, errors.New("unknown flag --confirm; it is a flag of `restart`, `tuning`, `pool`, `pause` and `resume` only")
+		return opts, errors.New("unknown flag --confirm; it is a flag of `restart`, `tuning`, `fan`, `pool`, `pause` and `resume` only")
 	}
 	if (writes || opts.command == "health") && fieldsSet {
 		return opts, errors.New("unknown flag --fields for `" + opts.command + "`; it prints a fixed result")
+	}
+	if opts.command != "fan" && (len(fanFlags) != 0 || opts.auto) {
+		name := "--auto"
+		if len(fanFlags) != 0 {
+			name = fanFlags[0]
+		}
+		return opts, errors.New("unknown flag " + name + "; it is a flag of `fan` only")
+	}
+	if first == nil && opts.command == "fan" && len(fanFlags) == 0 && !opts.auto && !opts.help && !opts.version {
+		return opts, errors.New(fanUsage)
 	}
 	if opts.command != "tuning" && len(tuningFlags) != 0 {
 		return opts, errors.New("unknown flag " + tuningFlags[0] + "; it is a flag of `tuning` only")
@@ -558,6 +587,7 @@ func invalidHostHelp(opts options, refused int) string {
 		}
 	}
 	call += tuningArguments(opts)
+	call += fanArguments(opts)
 	poolSettings, _ := poolSettingArguments(opts)
 	call += poolSettings
 	switch {
@@ -725,6 +755,9 @@ func (a *App) Run(ctx context.Context, args []string, stdout io.Writer) int {
 	if opts.command == "tuning" {
 		return tuning(ctx, client, opts, stdout)
 	}
+	if opts.command == "fan" {
+		return fan(ctx, client, opts, stdout)
+	}
 	if opts.command == "pool" {
 		return pool(ctx, client, opts, stdout)
 	}
@@ -812,6 +845,9 @@ func help(command string) output.Object {
 	if command == "tuning" {
 		return tuningHelp()
 	}
+	if command == "fan" {
+		return fanHelp()
+	}
 	if command == "pool" {
 		return poolHelp()
 	}
@@ -828,7 +864,7 @@ func help(command string) output.Object {
 	prefix := strings.TrimSpace("axeos-axi " + command)
 	fields := output.Object{{Name: "command", Value: label}, {Name: "description", Value: descriptions[label]}}
 	if command == "" {
-		fields = append(fields, output.Field{Name: "commands", Value: commands() + "; axeos-axi <command> --help; discover finds miners without --host; restart, tuning, pool, pause and resume change the miner and send no write request without --confirm; host save stores a default host in one file, and no other command writes that file; skill install writes the agent skill file and needs no host; setup install writes the opt-in session hook of an agent"})
+		fields = append(fields, output.Field{Name: "commands", Value: commands() + "; axeos-axi <command> --help; discover finds miners without --host; restart, tuning, fan, pool, pause and resume change the miner and send no write request without --confirm; host save stores a default host in one file, and no other command writes that file; skill install writes the agent skill file and needs no host; setup install writes the opt-in session hook of an agent"})
 	}
 	flags := output.Object{
 		{Name: "flags", Value: output.Object{

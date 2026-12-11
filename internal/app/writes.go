@@ -24,6 +24,7 @@ type minerWrite struct {
 	refused *viewFailure
 	send    func(context.Context) error
 	restore any
+	notes   []any
 }
 
 type severalWrite struct {
@@ -167,6 +168,8 @@ func writeMiners(ctx context.Context, clients []*axeos.Client, opts options, std
 		job = poolSeveral(opts)
 	case "tuning":
 		job = tuningSeveral(opts)
+	case "fan":
+		job = fanSeveral(opts)
 	default:
 		job = restartSeveral()
 	}
@@ -261,6 +264,12 @@ func writeMiners(ctx context.Context, clients []*axeos.Client, opts options, std
 	}
 
 	hosts := hostArguments(opts.hosts)
+	var notes []any
+	for i, m := range miners {
+		for _, note := range m.notes {
+			notes = append(notes, opts.hosts[i]+": "+note.(string))
+		}
+	}
 	fields := output.Object{
 		{Name: "request", Value: job.request},
 		{Name: "sent", Value: sent},
@@ -271,6 +280,9 @@ func writeMiners(ctx context.Context, clients []*axeos.Client, opts options, std
 		fields = append(fields, output.Field{Name: "changed", Value: changed})
 	}
 	fields = append(fields, output.Field{Name: "miners", Value: rows})
+	if len(notes) != 0 {
+		fields = append(fields, output.Field{Name: "notes", Value: notes})
+	}
 	if job.hiddenUser {
 		fields = append(fields, output.Field{Name: "private", Value: poolUserNotPrinted})
 	}
@@ -317,11 +329,18 @@ func writeMiners(ctx context.Context, clients []*axeos.Client, opts options, std
 	case isPool:
 		result = "each miner accepted the request; " + poolEffect
 		help = append(help, verify, runHint("axeos-axi restart "+hosts, "for a preview of the restart that makes each changed miner use the stored values"))
+	case opts.command == "fan":
+		result = "each miner accepted the request; " + fanEffect
+		help = append(help, verify)
 	default:
 		result = "each miner accepted the request; " + tuningEffect
 		help = append(help, verify)
 	}
-	if job.restores && (changed != 0 || (stopped >= 0 && miners[stopped].restore != nil)) {
+	restorable := false
+	for i, m := range miners {
+		restorable = restorable || (m.restore != nil && (results[i] == "changed" || results[i] == "failed"))
+	}
+	if job.restores && restorable {
 		help = append(help, "restore has the command that sets the previous values of that one miner again")
 	}
 	fields = append(fields, output.Field{Name: "result", Value: result})
@@ -345,6 +364,10 @@ func severalWritesHelp(command string) string {
 	if m, ok := miningCommand(command); ok {
 		return "with --host given more than once: each call first sends one GET /api/system/info to each miner, at the same time, as the check; prints request, sent, count, failed and miners, a table with one row per miner in the order of the flags; without --confirm the columns are host, mining_paused_present, mining_paused_new, changes, restore and error, no write request is sent, and execute has the complete command; with --confirm the columns are host, the same values, result, restore and error, and the result is changed, failed or not_attempted; restore is the complete command that sets the previous state of that one miner again, printed in the preview for each miner that passes the check, and with --confirm for each changed miner and for a failed miner that got the request" +
 			severalWritesRules + "; a miner fails the check when its read fails or when it reports no miningPaused (not_supported); a failed write is " + m.command + "_not_sent, " + m.command + "_unconfirmed, " + m.command + "_failed or not_supported"
+	}
+	if command == "fan" {
+		return "with --host given more than once: each call first sends one GET /api/system/info to each miner, at the same time, as the check; prints request, sent, count, failed and miners, a table with one row per miner in the order of the flags; without --confirm the columns are host, the present and the new value of each named setting (such as temperature_target_c_present and temperature_target_c_new; --auto adds fan_mode_present, fan_mode_new and fan_manual_pct_present), changes, restore and error, no write request is sent, and execute has the complete command; with --confirm the columns are host, the same values, result, restore and error, and the result is changed, failed or not_attempted; restore is the complete command that sets the previous values of that one miner again, and null when no flag can set one; notes names each miner that needs one" +
+			severalWritesRules + "; a miner fails the check when its read fails or when a call with one --host refuses the write; a failed write is fan_not_sent, fan_unconfirmed or fan_failed; the body is not printed, and a call with one --host prints it"
 	}
 	reads, example, values := "one GET /api/system/info", "port_present and port_new", ""
 	if command == "tuning" {
