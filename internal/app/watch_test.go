@@ -278,6 +278,15 @@ func TestWatchOpenErrors(t *testing.T) {
 	}
 }
 
+func TestWatchAgainHintKeepsTheFlagsOfTheCall(t *testing.T) {
+	host, _ := newLiveMiner(t, func(w http.ResponseWriter, r *http.Request) { http.Error(w, "full", http.StatusTooManyRequests) })
+	code, out := execute(t, New(noHost), "watch", "--host", host, "--for", "5", "--interval", "2", "--fields", "hashrate,power_w")
+	want := "Run `axeos-axi watch --host '" + host + "' --for 5 --interval 2 --fields hashrate,power_w` to watch again"
+	if code != 1 || !strings.Contains(out, want) {
+		t.Fatalf("%d\n%s", code, out)
+	}
+}
+
 func TestWatchUsageErrorsMakeNoConnection(t *testing.T) {
 	for _, tc := range []struct {
 		args []string

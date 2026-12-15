@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/signal"
 	"slices"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -195,8 +196,7 @@ func watch(ctx context.Context, client *axeos.Client, opts options, stdout io.Wr
 	}
 
 	summary := output.Object{{Name: "rows", Value: rows}, {Name: "seconds_watched", Value: time.Since(start).Round(100 * time.Millisecond).Seconds()}}
-	prefix := "axeos-axi watch --host " + shellQuote(opts.host)
-	again := prefix + " --for " + fmt.Sprint(opts.watchFor)
+	again := watchAgain(opts)
 	if readErr != nil {
 		code, message, help := "connection_lost", "the connection to the miner ended without a close frame", "the miner closed the connection without a close frame, for example after a restart; "+runHint(again, "to watch again")
 		switch {
@@ -217,9 +217,20 @@ func watch(ctx context.Context, client *axeos.Client, opts options, stdout io.Wr
 
 var errSilent = errors.New("the miner sent no update")
 
+func watchAgain(opts options) string {
+	call := "axeos-axi watch --host " + shellQuote(opts.host) + " --for " + strconv.Itoa(opts.watchFor)
+	if opts.interval != defaultWatchInterval {
+		call += " --interval " + strconv.Itoa(opts.interval)
+	}
+	if len(opts.fields) != 0 {
+		call += " --fields " + strings.Join(opts.fields, ",")
+	}
+	return call
+}
+
 func watchOpenFailure(w io.Writer, err error, opts options) int {
 	host := "--host " + shellQuote(opts.host)
-	again := "axeos-axi watch " + host + " --for " + fmt.Sprint(opts.watchFor)
+	again := watchAgain(opts)
 	read := runHint("axeos-axi "+host, "to read the miner once")
 	switch {
 	case errors.Is(err, axeos.ErrNotFound), errors.Is(err, axeos.ErrRootRedirect):
@@ -238,7 +249,7 @@ func watchHelp() output.Object {
 	defaults := strings.Join(slices.Concat([]string{"elapsed_s"}, watchFields), ",")
 	return output.Object{
 		{Name: "command", Value: "watch"},
-		{Name: "description", Value: "Bounded live view of one miner over /api/ws/live; opens one WebSocket and sends no other request; the first output line is watch_limit_s, then interval_s; row_1 prints when the miner has sent its full state, then one row for each --interval with the latest values, and at the time limit when it falls on the interval, as row_1, row_2 and so on, so the output is valid line by line and as a whole; default columns " + defaults + ", with the values of the home view; --fields replaces the columns after elapsed_s; the last lines are rows, seconds_watched and ended (time_limit, closed_by_miner or interrupted); 0 rows is a definitive result with a state line; Ctrl-C ends with exit code 0; a connection that breaks, or a miner that sends no update for 10 seconds, prints a connection_lost error with exit code 1; data that is not a valid live stream prints a protocol_error with exit code 1; a watch holds 1 of the 10 WebSocket places of the miner, which the web interface and logs --follow share, and the miner answers connections_full when all are taken; firmware without the path answers not_supported"},
+		{Name: "description", Value: "Bounded live view of one miner over /api/ws/live; opens one WebSocket and sends no other request; the first output line is watch_limit_s, after saved_host when the saved host is used, then interval_s; row_1 prints when the miner has sent its full state, then one row for each --interval with the latest values, and at the time limit when it falls on the interval, as row_1, row_2 and so on, so the output is valid line by line and as a whole; default columns " + defaults + ", with the values of the home view; --fields replaces the columns after elapsed_s; the last lines are rows, seconds_watched and ended (time_limit, closed_by_miner or interrupted); 0 rows is a definitive result with a state line; Ctrl-C ends with exit code 0; a connection that breaks, or a miner that sends no update for 10 seconds, prints a connection_lost error with exit code 1; data that is not a valid live stream prints a protocol_error with exit code 1; a watch holds 1 of the 10 WebSocket places of the miner, which the web interface and logs --follow share, and the miner answers connections_full when all are taken; firmware without the path answers not_supported"},
 		{Name: "flags", Value: output.Object{
 			{Name: "host", Value: hostFlagHelp},
 			{Name: "for", Value: "--for <seconds>; required; whole seconds from 1 to 300; the command ends by itself after this time"},

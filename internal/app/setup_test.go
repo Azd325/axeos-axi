@@ -63,6 +63,17 @@ func TestSetupInstallCheckAndUninstallEachAgent(t *testing.T) {
 	}
 }
 
+func TestSetupPathCollapsesAnUncleanHome(t *testing.T) {
+	root := t.TempDir()
+	for _, home := range []string{root + "/", filepath.Join(root, "sub") + "/../"} {
+		a := setupApp(t, home)
+		code, out := execute(t, a, "setup", "check", "--agent", "claude")
+		if code != 0 || !strings.Contains(out, "claude,missing,~/.claude/settings.json\n") || strings.Contains(out, root) {
+			t.Fatalf("HOME %q: code=%d out=%q", home, code, out)
+		}
+	}
+}
+
 func TestSetupInstallWritesTheSessionCommand(t *testing.T) {
 	home := t.TempDir()
 	a := setupApp(t, home)
