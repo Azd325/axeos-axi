@@ -35,18 +35,20 @@ func miningMiner(t *testing.T, paused any, answer http.HandlerFunc) (string, fun
 
 func TestMiningPreviewReadsInfoAndSendsNoWrite(t *testing.T) {
 	for _, tc := range []struct {
-		command, reverse, values, effect string
+		command, restore, values, effect string
 		paused                           bool
 	}{
 		{"pause", "resume", "mining_paused_present: false\nmining_paused_new: true\n", "the ASIC stops hashing and power drops; a restart resumes mining", false},
 		{"resume", "pause", "mining_paused_present: true\nmining_paused_new: false\n", "the ASIC hashes again and power rises", true},
+		{"pause", "pause", "mining_paused_present: true\nmining_paused_new: true\n", "the ASIC stops hashing and power drops; a restart resumes mining", true},
+		{"resume", "resume", "mining_paused_present: false\nmining_paused_new: false\n", "the ASIC hashes again and power rises", false},
 	} {
 		host, calls := miningMiner(t, tc.paused, accepted())
 		code, out := execute(t, New(noHost), tc.command, "--host", host)
 		want := "host: \"" + host + "\"\nrequest: POST /api/system/" + tc.command + "\nsent: false\n" + tc.values +
 			"effect: " + tc.effect + "\n" +
 			"execute: \"axeos-axi " + tc.command + " --host '" + host + "' --confirm\"\n" +
-			"reverse: \"axeos-axi " + tc.reverse + " --host '" + host + "' --confirm\"\n"
+			"restore: \"axeos-axi " + tc.restore + " --host '" + host + "' --confirm\"\n"
 		if code != 0 || out != want {
 			t.Errorf("code=%d\n%q\nwant\n%q", code, out, want)
 		}

@@ -34,6 +34,13 @@ func miningCommand(command string) (miningWrite, bool) {
 
 func (m miningWrite) request() string { return "POST /api/system/" + m.command }
 
+func miningCommandFor(paused bool) string {
+	if paused {
+		return "pause"
+	}
+	return "resume"
+}
+
 func miningCall(command, hosts string) string {
 	return "axeos-axi " + command + " " + hosts + " --confirm"
 }
@@ -69,7 +76,7 @@ func mining(ctx context.Context, client *axeos.Client, m miningWrite, opts optio
 			output.Field{Name: "mining_paused_new", Value: m.paused},
 			output.Field{Name: "effect", Value: m.effect},
 			output.Field{Name: "execute", Value: miningCall(m.command, hostArg)},
-			output.Field{Name: "reverse", Value: miningCall(m.reverse, hostArg)},
+			output.Field{Name: "restore", Value: miningCall(miningCommandFor(paused), hostArg)},
 		))
 	}
 	verify := miningVerify(hostArg)
@@ -107,15 +114,11 @@ func miningSeveral(m miningWrite) severalWrite {
 			if refused != nil {
 				return minerWrite{refused: refused}
 			}
-			previous := "resume"
-			if paused {
-				previous = "pause"
-			}
 			return minerWrite{
 				values:  []any{paused, m.paused},
 				changes: paused != m.paused,
 				send:    func(ctx context.Context) error { return client.Post(ctx, m.command) },
-				restore: miningCall(previous, "--host "+shellQuote(host)),
+				restore: miningCall(miningCommandFor(paused), "--host "+shellQuote(host)),
 			}
 		},
 		inspect: func(hostArg string) string { return "axeos-axi " + m.command + " --host " + hostArg },
@@ -127,7 +130,7 @@ func miningHelp(m miningWrite) output.Object {
 	prefix := "axeos-axi " + m.command
 	return output.Object{
 		{Name: "command", Value: m.command},
-		{Name: "description", Value: "Changes the miner: " + m.effect + "; the firmware keeps the paused state in memory only, and info reports it as miningPaused; without --confirm sends one GET /api/system/info and no write request, and prints the host, the request, the present and the new value of mining_paused, the effect, the command that performs it and the command that reverses it; with --confirm sends exactly one " + m.request() + ", with no read before or after it; HTTP 200 is success; any other outcome is an error that states whether the request was sent; firmware without the path (older than v2.14.0) answers not_supported; several miners in one call have their own result (see several_miners)"},
+		{Name: "description", Value: "Changes the miner: " + m.effect + "; the firmware keeps the paused state in memory only, and info reports it as miningPaused; without --confirm sends one GET /api/system/info and no write request, and prints the host, the request, the present and the new value of mining_paused, the effect, the command that performs it and in restore the command that sets the previous state again; with --confirm sends exactly one " + m.request() + ", with no read before or after it; HTTP 200 is success; any other outcome is an error that states whether the request was sent; firmware without the path (older than v2.14.0) answers not_supported; several miners in one call have their own result (see several_miners)"},
 		{Name: "flags", Value: output.Object{
 			{Name: "host", Value: writeHostsFlagHelp},
 			{Name: "confirm", Value: "--confirm; sends the " + m.command + " request; default sends no write request"},

@@ -52,13 +52,16 @@ bin/axeos-axi health
 bin/axeos-axi discover
 bin/axeos-axi restart
 bin/axeos-axi tuning --frequency 525 --core-voltage 1150
+bin/axeos-axi fan --auto
 bin/axeos-axi pool --url pool.example.org --port 3333
+bin/axeos-axi pause
+bin/axeos-axi resume
 bin/axeos-axi host save 192.0.2.10
 ```
 
 A command takes its miner from `--host <address>`, then from `AXEOS_HOST`, then from the saved host (see [Saved host](#saved-host)).
 The saved host is the only file the tool keeps, and only `host save` writes it.
-A command takes one miner, except the home view, `info`, `asic` (without `--chips`), `stats` (without `--samples` and `--columns`) and `firmware`, which accept `--host` more than once to read several miners in one call (see [Several miners](#several-miners)), and `restart`, `tuning`, `pool`, `pause` and `resume`, which accept it to change several miners in one call (see [Writes to several miners](#writes-to-several-miners)).
+A command takes one miner, except the home view, `info`, `asic` (without `--chips`), `stats` (without `--samples` and `--columns`) and `firmware`, which accept `--host` more than once to read several miners in one call (see [Several miners](#several-miners)), and `restart`, `tuning`, `fan`, `pool`, `pause` and `resume`, which accept it to change several miners in one call (see [Writes to several miners](#writes-to-several-miners)).
 `--host` given more than once on another command, or the same host twice, is a usage error with exit code 2, and no request is sent. `AXEOS_HOST` and the saved host each name one miner.
 Every other flag that takes a value, such as `--fields`, `--lines` and `--timeout`, given more than once is a usage error with exit code 2.
 Bare addresses use HTTP; explicit HTTP/HTTPS URLs with optional ports are accepted.
@@ -70,9 +73,9 @@ The read commands send only GET requests to `/api/system/info`, `/api/system/asi
 `/api/system/statistics`, `/api/system/firmware/checksum`, `/api/system/scoreboard`,
 `/api/system/wifi/scan` and `/api/system/logs`, and mDNS queries from `discover`. `logs --follow` reads the WebSocket path
 `/api/ws`, and `watch` reads the WebSocket path `/api/ws/live`. `logs --lines` and `logs --follow` also read `/api/system/info`
-first, to find the private values to replace. Five commands change the miner, each only
+first, to find the private values to replace. Six commands change the miner, each only
 with `--confirm`: `restart`, `pause` and `resume` each send one POST request to
-`/api/system/restart`, `/api/system/pause` or `/api/system/resume`, and `tuning` and
+`/api/system/restart`, `/api/system/pause` or `/api/system/resume`, and `tuning`,
 `fan` and `pool` each send one PATCH request to `/api/system`. With several miners, each of the six
 sends that request one time for each miner.
 
@@ -94,7 +97,7 @@ sends that request one time for each miner.
 | `tuning` | Without `--confirm`: the host, the request and its body, the present and the new value of each named setting, the effect and the command that performs the change; no write request is sent. With `--confirm`: the result of the one write request. With `--host` more than once: one row per miner |
 | `fan` | Without `--confirm`: the host, the request and its body, the present and the new value of each named setting, the effect, the command that performs the change and the command that sets the previous values again; no write request is sent. With `--confirm`: the result of the one write request. With `--host` more than once: one row per miner |
 | `pool` | Without `--confirm`: the host, the request and its body, the present and the new value of each named setting, the effect and the command that performs the change; no write request is sent. With `--confirm`: the result of the one write request. A pool user prints only with `--show-user`. With `--host` more than once: one row per miner |
-| `pause`, `resume` | Without `--confirm`: the host, the request, the present and the new value of the paused state, the effect, the command that performs the change and the command that reverses it; no write request is sent. With `--confirm`: the result of the one write request. With `--host` more than once: one row per miner |
+| `pause`, `resume` | Without `--confirm`: the host, the request, the present and the new value of the paused state, the effect, the command that performs the change and the command that sets the previous state again; no write request is sent. With `--confirm`: the result of the one write request. With `--host` more than once: one row per miner |
 | `host` | `host save <address>`: the saved host and the path of its file. `host show`: the saved host and the path. `host forget`: whether the command removed the file. `host` alone is a usage error with exit code 2 |
 | `skill` | `skill install` only: the path of the skill file and whether the command wrote it |
 | `setup` | One row per agent: the agent, the state (`installed`, `missing`, `stale` or `removed`) and the path of the hook file; for `codex`, also `codex_hooks_feature` (see Session hook) |
@@ -123,7 +126,7 @@ bin/axeos-axi host forget
 
 The order is `--host`, then `AXEOS_HOST`, then the saved host.
 A result that used the saved host prints one more line, `saved_host` with the address, before its other fields; the home view prints it after `bin` and `description`.
-An error of such a call prints the line too. `logs --follow` prints it once, in its first result.
+An error of such a call prints the line too. `logs --follow` and `watch` print it once, in their first result.
 A result that used `--host` or `AXEOS_HOST` is unchanged, and the file is not read for it.
 With none of the three, the error is `host_required` with exit code 2, and its help names `discover` and `host save`.
 
@@ -301,8 +304,8 @@ bin/axeos-axi resume --host 192.0.2.10 --confirm
 
 Without `--confirm` the command sends one `GET /api/system/info` and no write request. It prints
 `sent: false`, the host, the request, `mining_paused_present`, `mining_paused_new`, the effect, as
-`execute` the command line that performs the change, and as `reverse` the command line that
-reverses it.
+`execute` the command line that performs the change, and as `restore` the command line that
+sets the previous state again.
 With `--confirm` it sends exactly one request, `POST /api/system/pause` or
 `POST /api/system/resume`, without a query or a body and with no read before or after it.
 HTTP 200 is success: the command prints `sent: true` and exits with code 0.
@@ -519,7 +522,7 @@ A call with one `--host` prints exactly what it printed before.
 A help line names the command that prints the error message of a failed miner, up to three lines.
 Each default table with an answering miner adds one hint: the command with the `--host` flags of the call and `--fields <names>`, and a pointer to its `--help` for the names. A default `stats` table adds a `state` column when a miner reports a state, such as disabled statistics logging.
 
-`AXEOS_HOST` and the saved host each name one miner. The same host twice, an invalid host, or several hosts on `scoreboard`, `stats --samples`, `stats --columns`, `logs`, `watch` or `health` is a usage error with exit code 2, and no request is sent.
+`AXEOS_HOST` and the saved host each name one miner. The same host twice, an invalid host, or several hosts on `asic --chips`, `scoreboard`, `stats --samples`, `stats --columns`, `wifi-scan`, `logs`, `watch` or `health` is a usage error with exit code 2, and no request is sent.
 
 ## Writes to several miners
 
@@ -540,7 +543,7 @@ The same host twice is a usage error with exit code 2, and no request is sent. T
 A call with one `--host` prints exactly what it printed before and sends the same requests.
 
 Each call starts with the check: one GET request to `/api/system/info` for each miner, all at the same time. `tuning` also sends one GET request to `/api/system/asic` for each miner.
-A miner fails the check when the read fails (`miner_read_failed`) or when `pool`, `tuning`, `fan`, `pause` or `resume` refuses the write for that miner as a call with one miner does (`pause` and `resume`: `not_supported`; `pool`: `not_supported`, `same_slot`, `no_pool_in_slot`, `present_value_unknown`, `not_reversible`; `tuning`: `not_supported`, `no_allowed_values`, `no_default_value`, `value_not_allowed`, `present_value_unknown`, `not_reversible`).
+A miner fails the check when the read fails (`miner_read_failed`) or when `pool`, `tuning`, `fan`, `pause` or `resume` refuses the write for that miner as a call with one miner does (`pause` and `resume`: `not_supported`; `fan`: `present_value_unknown`, `not_reversible`; `pool`: `not_supported`, `same_slot`, `no_pool_in_slot`, `present_value_unknown`, `not_reversible`; `tuning`: `not_supported`, `no_allowed_values`, `no_default_value`, `value_not_allowed`, `present_value_unknown`, `not_reversible`).
 
 `tuning` takes one value for all named miners, and the list of each miner must have it. No call gives a value for each miner.
 When the list of one miner lacks the value, no miner is changed: the row of that miner has `value_not_allowed` in `error`, and the table gets the column `allowed` with the list of that miner for the refused setting, such as `frequency_mhz: 400, 490, 525`.
@@ -568,7 +571,7 @@ With `--confirm` the command writes only when each miner passes the check:
 3. The first failed write stops the call. That row has the result `failed` and the error code (`restart_not_sent`, `restart_unconfirmed` or `restart_failed`, and the same three codes with `pool_`, `tuning_`, `fan_`, `pause_` or `resume_`; a `pause` or `resume` on firmware without the path has `not_supported`). Each later row is `not_attempted`. The `result` line has the error message.
 
 The command does not set a changed miner back by itself. For `pool`, `tuning`, `fan`, `pause` and `resume`, the column `restore` has the complete command line that sets the previous values of that one miner again.
-It is printed for each `changed` miner and for a `failed` miner that got the request; the preview of `pause` and `resume` also prints it for each miner that passes the check. A pool user is in it only with `--show-user`, and a confirmed change of a user needs `--show-user`, as with one miner.
+It is printed for each `changed` miner and for a `failed` miner that got the request; the preview of `pause`, `resume` and `fan` also prints it for each miner that passes the check. A pool user is in it only with `--show-user`, and a confirmed change of a user needs `--show-user`, as with one miner.
 A restart has no command that reverses it, and the result says so.
 
 `sent` is `true` when one or more write requests were sent, and `changed` counts the miners with the result `changed`.

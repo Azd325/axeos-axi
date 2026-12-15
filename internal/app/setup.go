@@ -174,6 +174,7 @@ func (a *App) tildeHome(message string) string {
 	if err != nil || home == "" {
 		return message
 	}
+	home = filepath.Clean(home)
 	if resolved, err := filepath.EvalSymlinks(home); err == nil && resolved != home {
 		message = strings.ReplaceAll(message, resolved, "~")
 	}
@@ -185,6 +186,7 @@ func (a *App) setupAgent(action, agent string) (setupResult, error) {
 	if err != nil {
 		return setupResult{}, fmt.Errorf("resolve home directory: %w", err)
 	}
+	home = filepath.Clean(home)
 	location := hookLocation{agent: agent}
 	switch agent {
 	case "claude":
